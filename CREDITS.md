@@ -1,22 +1,27 @@
 # Credits
 
-## Car photos and video
+## The car
 
-- "Wrecked Shelby Mustang" by aresauburn™: https://www.flickr.com/photos/aresauburnphotos/2274754661/
-- "Shelby Mustang" by aresauburn™: https://www.flickr.com/photos/aresauburnphotos/2274732661/
-- "Shelby Mustang" by aresauburn™: https://www.flickr.com/photos/aresauburnphotos/2275529718/
+"Wrecked 2003 BMW M5" by Sircher on Sketchfab: https://sketchfab.com/3d-models/3d7710b71a0f4bf6b9fa49477411680a
 
-Licensed under Creative Commons Attribution-ShareAlike 2.0: https://creativecommons.org/licenses/by-sa/2.0/
+Licensed under Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
 
-Changes made for this prototype: number plates of other cars blurred, a close-up cropped from the front photo, resized copies, and a 14-second walkaround video made from the three photos. These changed files in `public/car/` are shared under the same license.
+Changes made for this prototype: the scan was leveled and scaled, then rendered into the 10 photos, the 36 frames of the 360° view and the walkaround video in `public/lot/`, and converted into the Gaussian splat `public/lot/bmw.spz`. The number plate was already unreadable in the scan. These files are shared under the same license.
 
-The listing details (lot number, history, condition, prices) are made up.
+## Engine sound
+
+"Car, BMW M6, Start, Idle, Accelerate" by Kinoton on Freesound: https://freesound.org/people/Kinoton/sounds/478597/
+
+Licensed CC0 (public domain). Trimmed to the start and idle, and made quieter. It is another BMW M engine, used as a stand-in, and the page says so.
+
+## Made up
+
+The listing details (lot number, history, damage notes, estimate, scanner codes, underside check, prices, bidders) are made up for the demo.
 
 ## Fonts
 
-- Bricolage Grotesque, SIL Open Font License, via Fontsource
-- DM Sans, SIL Open Font License, via Fontsource
+Geist and Geist Mono, SIL Open Font License, via Fontsource.
 
 ## Code libraries
 
-React, Motion, Lucide icons and canvas-confetti, each under its own open-source license.
+React, Motion, three.js, Spark (Gaussian splat rendering) and Lucide icons, each under its own open-source license.

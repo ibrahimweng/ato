@@ -1,96 +1,82 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
-import { BidSheet, BottomBar, LivePanel, Notices, type CtaAction } from './components/Bid';
-import { TopBar, Toasts } from './components/Chrome';
-import { Condition, DealMeter, Fees, Findings, Footer, History, LiveBids, Pickup, Specs, TitleBlock, Trust } from './components/Details';
-import { Gallery, Lightbox } from './components/Gallery';
+import { BidBar, BidCard, BidHistory, Notices } from './components/Bid';
+import { Capture } from './components/Capture';
+import { TopBar, type Mode } from './components/Chrome';
+import { Damage, EngineAndCodes, Estimate, Footer, More, RepairSummary, TitleBlock, Underside } from './components/Details';
+import { Media, type Tab } from './components/Media';
 import { Result } from './components/Result';
+import type { Finding, PhotoId } from './data/lot';
 import { placeBid, restart, useAuction } from './lib/auction';
-import { popFrom } from './lib/confetti';
 import { useIsDesktop } from './lib/hooks';
+import type { Plan } from './lib/money';
 
 export default function App() {
   const phase = useAuction().phase;
   const desktop = useIsDesktop();
-  const ctaRef = useRef<HTMLButtonElement>(null);
-  const galleryRef = useRef<HTMLDivElement>(null);
-  const [sheet, setSheet] = useState<null | 'once' | 'max'>(null);
-  const [media, setMedia] = useState(0);
+  const mediaRef = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<Mode>('bidder');
+  const [tab, setTab] = useState<Tab>('photos');
+  const [photo, setPhoto] = useState<PhotoId>('hero');
   const [pin, setPin] = useState<string | null>(null);
-  const [lightbox, setLightbox] = useState<number | null>(null);
+  const [plan, setPlan] = useState<Plan>('fix');
+  const [resultOpen, setResultOpen] = useState(true);
 
-  const celebrateBid = () => requestAnimationFrame(() => popFrom(ctaRef.current));
+  useEffect(() => { if (phase !== 'live') setResultOpen(true); }, [phase]);
 
-  const onAction = useCallback((x: CtaAction) => {
-    if (x.kind === 'sheet') setSheet(x.mode);
-    else { placeBid(x.amount, 'once'); celebrateBid(); }
+  const show = useCallback((f: Finding) => {
+    setTab('photos');
+    setPhoto(f.photo);
+    setPin(f.id);
+    mediaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
-  const onPlace = (amount: number, mode: 'once' | 'max') => {
-    placeBid(amount, mode);
-    setSheet(null);
-    setTimeout(celebrateBid, 380);
-  };
-
-  const onRebid = (amount: number) => { placeBid(amount, 'once'); celebrateBid(); };
-
-  const onJump = useCallback((mediaIndex: number, pinId: string) => {
-    setMedia(mediaIndex);
-    setPin(pinId);
-    galleryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const openEstimate = useCallback(() => {
+    const el = document.getElementById('estimate') as HTMLDetailsElement | null;
+    if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   }, []);
 
   const replay = useCallback(() => {
-    setSheet(null);
-    setLightbox(null);
-    setMedia(0);
-    setPin(null);
+    setTab('photos'); setPhoto('hero'); setPin(null); setMode('bidder');
     restart();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const expand = useCallback(() => setLightbox(media), [media]);
-  const closeSheet = useCallback(() => setSheet(null), []);
-
   return (
     <MotionConfig reducedMotion="user">
-      <TopBar onReplay={replay} />
-      <main className="page" id="top">
-        <div className="main-col">
-          <div ref={galleryRef} className="gallery-anchor">
-            <Gallery index={media} onIndex={setMedia} pin={pin} onPin={setPin} onExpand={expand} />
-          </div>
-          <TitleBlock />
-          <DealMeter />
-          {!desktop && <LiveBids />}
-          <Findings onJump={onJump} />
-          <Condition />
-          <History />
-          <Fees />
-          <Specs />
-          <Trust />
-          <Pickup />
-          <Footer onReplay={replay} />
-        </div>
-        {desktop && (
-          <aside className="side-col">
-            <LivePanel onAction={onAction} open={sheet !== null} ctaRef={ctaRef} onMore={() => setSheet('once')} />
-          </aside>
-        )}
-      </main>
-      {!desktop && <BottomBar onAction={onAction} open={sheet !== null} ctaRef={ctaRef} />}
-
+      <TopBar mode={mode} onMode={setMode} onReplay={replay} />
+      {mode === 'capture' ? (
+        <Capture onView={() => { restart(); setPin(null); setMode('bidder'); setTab('3d'); window.scrollTo({ top: 0 }); }} />
+      ) : (
+        <>
+          <main className="page">
+            <div className="main-col">
+              <div ref={mediaRef} className="media-anchor">
+                <Media tab={tab} onTab={(t) => { setTab(t); setPin(null); }} photo={photo} onPhoto={(p) => { setPhoto(p); setPin(null); }} pin={pin} onPin={setPin} />
+              </div>
+              <TitleBlock />
+              <RepairSummary onEstimate={openEstimate} />
+              {!desktop && <section className="card"><BidHistory limit={3} /></section>}
+              <Damage onShow={show} />
+              <section className="card fold-card"><Estimate /></section>
+              <EngineAndCodes />
+              <Underside />
+              <More />
+              <Footer onReplay={replay} />
+            </div>
+            {desktop && (
+              <aside className="side-col">
+                <BidCard plan={plan} onPlan={setPlan} />
+              </aside>
+            )}
+          </main>
+          {!desktop && <BidBar plan={plan} onPlan={setPlan} />}
+          <Notices onRebid={(a) => placeBid(a, 'once')} />
+        </>
+      )}
       <AnimatePresence>
-        {sheet && phase === 'live' && <BidSheet key="sheet" anchor={ctaRef} mode={sheet} desktop={desktop} onClose={closeSheet} onPlace={onPlace} />}
+        {phase !== 'live' && resultOpen && mode === 'bidder' && <Result key="result" onReplay={replay} onClose={() => setResultOpen(false)} />}
       </AnimatePresence>
-      <Notices onRebid={onRebid} />
-      <AnimatePresence>
-        {lightbox !== null && <Lightbox key="lightbox" start={lightbox} onClose={(i) => { setMedia(i); setLightbox(null); }} />}
-      </AnimatePresence>
-      <AnimatePresence>
-        {phase !== 'live' && <Result key="result" onReplay={replay} />}
-      </AnimatePresence>
-      <Toasts />
     </MotionConfig>
   );
 }

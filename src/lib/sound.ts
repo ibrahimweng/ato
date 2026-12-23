@@ -1,37 +1,23 @@
-// Small synthesized sounds and vibrations for the key moments.
-// No audio files: everything is made with the Web Audio API, so it loads instantly.
-
-type Listener = () => void;
-
-const KEY = 'ato-muted';
-let muted = (() => {
-  try { return localStorage.getItem(KEY) === '1'; } catch { return false; }
-})();
-const listeners = new Set<Listener>();
-
-export const isMuted = () => muted;
-export const setMuted = (m: boolean) => {
-  muted = m;
-  try { localStorage.setItem(KEY, m ? '1' : '0'); } catch { /* private mode */ }
-  listeners.forEach((l) => l());
-};
-export const subscribeMuted = (l: Listener) => {
-  listeners.add(l);
-  return () => { listeners.delete(l); };
-};
+// Quiet tactile feedback. Every sound is a short, soft click, like a good
+// mouse button: you notice it when you look for it, never otherwise.
+// Made with the Web Audio API, so there are no files to load.
 
 let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
+let out: GainNode | null = null;
 
 function audio(): AudioContext | null {
-  if (muted || typeof window === 'undefined') return null;
+  if (typeof window === 'undefined') return null;
   if (!ctx) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = 0.55;
-    master.connect(ctx.destination);
+    out = ctx.createGain();
+    out.gain.value = 0.32;
+    // A gentle low-pass takes the sharp edge off every click.
+    const soft = ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 5200;
+    out.connect(soft).connect(ctx.destination);
   }
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
@@ -44,88 +30,60 @@ export function unlockAudio() {
   window.addEventListener('keydown', once);
 }
 
-function tone(freq: number, start: number, dur: number, opts: { type?: OscillatorType; gain?: number; to?: number } = {}) {
+/** A very short, band-limited noise tick with a hint of body underneath. */
+function tick(at = 0, level = 0.12, pitch = 1) {
   const a = audio();
-  if (!a || !master) return;
-  const t = a.currentTime + start;
-  const osc = a.createOscillator();
-  const g = a.createGain();
-  osc.type = opts.type ?? 'sine';
-  osc.frequency.setValueAtTime(freq, t);
-  if (opts.to) osc.frequency.exponentialRampToValueAtTime(opts.to, t + dur * 0.8);
-  const peak = opts.gain ?? 0.25;
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(peak, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g).connect(master);
-  osc.start(t);
-  osc.stop(t + dur + 0.02);
-}
-
-/** A very short filtered noise burst: feels like a physical click. */
-function click(start = 0, gain = 0.22, hp = 2400) {
-  const a = audio();
-  if (!a || !master) return;
-  const t = a.currentTime + start;
-  const len = Math.floor(a.sampleRate * 0.012);
+  if (!a || !out) return;
+  const t = a.currentTime + at;
+  const len = Math.floor(a.sampleRate * 0.006);
   const buf = a.createBuffer(1, len, a.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
   const src = a.createBufferSource();
   src.buffer = buf;
-  const f = a.createBiquadFilter();
-  f.type = 'highpass';
-  f.frequency.value = hp;
+  const band = a.createBiquadFilter();
+  band.type = 'bandpass';
+  band.frequency.value = 2600 * pitch;
+  band.Q.value = 0.9;
   const g = a.createGain();
-  g.gain.value = gain;
-  src.connect(f).connect(g).connect(master);
+  g.gain.value = level;
+  src.connect(band).connect(g).connect(out);
   src.start(t);
+
+  // The "body": a tiny low thump, like the plastic of a button.
+  const o = a.createOscillator();
+  const og = a.createGain();
+  o.frequency.setValueAtTime(190 * pitch, t);
+  o.frequency.exponentialRampToValueAtTime(120 * pitch, t + 0.03);
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(level * 0.55, t + 0.002);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+  o.connect(og).connect(out);
+  o.start(t);
+  o.stop(t + 0.05);
 }
 
-function buzz(pattern: number | number[]) {
-  if (muted) return;
-  try { navigator.vibrate?.(pattern); } catch { /* not supported */ }
+function buzz(ms: number | number[]) {
+  try { navigator.vibrate?.(ms); } catch { /* not supported */ }
 }
 
 export const sfx = {
-  /** Gentle tactile tap for buttons and toggles. */
-  tap() { click(0, 0.16, 3000); buzz(6); },
-  /** Rising ticks while you hold the bid button. */
-  holdTick(progress: number) { click(0, 0.08 + progress * 0.1, 1800 + progress * 2200); buzz(4); },
-  /** Your bid went in: a pop and a bright two-note rise. */
-  bid() {
-    click(0, 0.25, 1500);
-    tone(660, 0.01, 0.12, { to: 990, gain: 0.22 });
-    tone(1320, 0.1, 0.22, { type: 'triangle', gain: 0.14 });
-    buzz([14, 30, 10]);
-  },
-  /** Someone outbid you: a soft click, then two falling notes. */
-  outbid() {
-    click(0, 0.2, 2600);
-    tone(740, 0.06, 0.16, { type: 'triangle', gain: 0.2 });
-    tone(554, 0.22, 0.24, { type: 'triangle', gain: 0.2 });
-    buzz([30, 50, 30]);
-  },
-  /** Ato bid for you: quiet and reassuring. */
-  auto() {
-    click(0, 0.14, 2600);
-    tone(523, 0.04, 0.12, { gain: 0.14 });
-    tone(784, 0.14, 0.18, { gain: 0.14 });
-    buzz(12);
-  },
-  /** A notification arriving. */
-  notify() { click(0, 0.18, 2800); click(0.07, 0.12, 3400); buzz(8); },
-  /** You won: a bright arpeggio with a sparkle on top. */
-  win() {
-    [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.34, { type: 'triangle', gain: 0.2 }));
-    tone(1568, 0.38, 0.6, { gain: 0.1 });
-    [0.42, 0.5, 0.58, 0.66].forEach((s) => click(s, 0.08, 6000));
-    buzz([20, 40, 20, 40, 80]);
-  },
+  /** Buttons, tabs and toggles. */
+  tap() { tick(0, 0.07, 1.1); },
+  /** While you hold the bid button: faint ticks that rise a little. */
+  holdTick(progress: number) { tick(0, 0.035 + progress * 0.03, 0.9 + progress * 0.5); },
+  /** Your bid went in: one firm, soft click. */
+  bid() { tick(0, 0.16, 0.85); buzz(8); },
+  /** Someone countered: two quiet taps. */
+  outbid() { tick(0, 0.11, 1); tick(0.09, 0.09, 0.9); buzz([10, 40, 10]); },
+  /** Ato bid for you: a single light tap. */
+  auto() { tick(0, 0.08, 1.15); buzz(6); },
+  /** A notice arriving. */
+  notify() { tick(0, 0.07, 1.2); },
+  /** You won: three soft taps that rise. */
+  win() { tick(0, 0.1, 0.9); tick(0.11, 0.11, 1.05); tick(0.22, 0.13, 1.25); buzz([12, 50, 12, 50, 24]); },
   /** The auction ended without you. */
-  lost() {
-    tone(587, 0, 0.2, { type: 'triangle', gain: 0.16 });
-    tone(440, 0.18, 0.36, { type: 'triangle', gain: 0.16 });
-    buzz(20);
-  },
+  lost() { tick(0, 0.08, 0.8); },
+  /** Capture mode: the shutter. */
+  shutter() { tick(0, 0.05, 1.4); },
 };

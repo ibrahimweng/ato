@@ -38,7 +38,7 @@ export type State = {
 
 export const SOFT_CLOSE = 20_000;
 const START_SECONDS = 90;
-const LATE_MAX = 14;
+const LATE_MAX = 4;
 // Rival bids while you look around (seconds after the page opens).
 const PRE = [
   { t: 5, who: 'fox', step: 100 },
@@ -55,11 +55,11 @@ let seq = 0;
 function fresh(): State {
   const now = Date.now();
   const seed: [number, string, number][] = [
-    [42 * 60, 'frog', 5200],
-    [31 * 60, 'bear', 5500],
-    [18 * 60, 'owl', 5800],
-    [9 * 60, 'fox', 6000],
-    [4 * 60, 'frog', 6200],
+    [42 * 60, 'frog', 5400],
+    [31 * 60, 'bear', 5700],
+    [18 * 60, 'owl', 5900],
+    [9 * 60, 'fox', 6100],
+    [4 * 60, 'frog', 6300],
     [70, 'bear', LOT.startingBid],
   ];
   return {
@@ -103,7 +103,7 @@ function softClose(now: number): Partial<State> {
     patch.shownExtended = true;
     patch.notices = [
       ...(state.notices),
-      notice({ kind: 'extended', title: 'Clock reset to 0:20', body: 'A bid came in late, so everyone gets 20 more seconds. Nobody can snipe it at the last second.' }),
+      notice({ kind: 'extended', title: 'Clock reset to 0:20', body: 'A late bid came in, so everyone gets 20 more seconds. No last-second sniping.' }),
     ];
     sfx.notify();
   }
@@ -129,12 +129,12 @@ function rivalBid(who: string, amount: number) {
       bids.push({ id: ++seq, by: 'you', amount: auto, at: now + 1, auto: true });
       current = auto;
       leader = 'you';
-      notices.push(notice({ kind: 'auto', title: `Ato bid ${usd(auto)} for you`, body: `${name} bid ${usd(amount)}. You're still winning, with your ${usd(max)} max.` }));
+      notices.push(notice({ kind: 'auto', title: `Ato bid ${usd(auto)} for you`, body: `${name} bid ${usd(amount)}. You're still ahead, within your ${usd(max)} max.` }));
       sfx.auto();
     } else {
       released = { amount: you.held, at: now };
       notices.splice(0, notices.length, ...notices.filter((n) => n.kind !== 'outbid'));
-      notices.push(notice({ kind: 'outbid', title: `${name} outbid you`, body: `They bid ${usd(amount)}. Your ${usd(you.held)} hold is back in your wallet.`, rebid: nextBid(amount) }));
+      notices.push(notice({ kind: 'outbid', title: `Outbid at ${usd(amount)}`, body: `${name} went higher. Your ${usd(you.held)} hold is back in your wallet.`, rebid: nextBid(amount) }));
       you = { ...you, held: 0, max: null };
       sfx.outbid();
     }
