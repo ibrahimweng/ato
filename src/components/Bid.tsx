@@ -213,6 +213,9 @@ export function BidPanel({ lot, onAll }: { lot: Lot; onAll: () => void }) {
   const { l } = b;
   return (
     <aside className="panel" aria-label="Bid on this car">
+      <motion.div layout transition={glide} className="panel-card panel-live" style={{ borderRadius: 24 }}>
+        <LiveBids slug={lot.slug} onAll={onAll} />
+      </motion.div>
       <motion.div layout className={`panel-card is-${b.standing}`} transition={glide} style={{ borderRadius: 24 }}>
         <motion.div layout="position" transition={glide}>
           <span className="kicker">Lot {lot.number} · {lot.city}, {lot.state}</span>
@@ -243,9 +246,6 @@ export function BidPanel({ lot, onAll }: { lot: Lot; onAll: () => void }) {
           )}
         </AnimatePresence>
         <motion.p layout="position" transition={glide} className="panel-trust"><ShieldCheck size={14} aria-hidden /> Verified capture. Ato holds 10% of your bid and gives it back the moment you’re outbid.</motion.p>
-      </motion.div>
-      <motion.div layout="position" transition={glide} className="panel-card panel-live" style={{ borderRadius: 24 }}>
-        <LiveBids slug={lot.slug} onAll={onAll} />
       </motion.div>
     </aside>
   );

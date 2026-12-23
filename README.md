@@ -41,12 +41,12 @@ For link previews on X and some chat apps, change `/og.jpg` in `index.html` to t
 
 **The car page**
 
-- **The gallery.** The 3D model comes first when there is one (drag to turn, pinch to zoom), then the capturer's real photos, then the video. The photos beside the current one peek in at the edges, so you can tell there's more. Thumbnails below are grouped into 3D, outside, damage, inside and underside.
+- **The gallery.** Centred at the top of the page. The 3D model comes first when there is one (drag to turn, pinch to zoom), then the capturer's real photos, then the video. The photos beside the current one sit soft and blurred at the sides and fade out before the edge of the page, so you can tell there's more. Thumbnails below are grouped into 3D, outside, damage, inside and underside.
 - **Full screen** for any photo, with zoom, arrow keys and thumbnails.
 - **Damage pins** on the 3D car and the photos. Point at one (tap on a phone) to see the part, the fix, the parts cost, the labor and the total. The pins hide once you scroll down.
-- **The bid panel.** On a laptop it stays beside the gallery as you scroll: the car, price, clock and **Place a bid**, which opens the bid editor in place. Under it, the live bids keep moving. On a phone the same thing is a bar at the bottom, and the latest bid opens the full bid history.
+- **The bid column.** On a laptop it sits beside the details and stays in view as you scroll: the live bids on top, always moving, then the car, price, clock and **Place a bid**, which opens the bid editor in place. When the editor makes the column taller than the window, the column settles so the bid button stays on screen. On a phone the same thing is a bar at the bottom, and the latest bid opens the full bid history.
 - You press and hold to confirm a bid, so a stray tap never places one. If someone bids first while you hold, nothing is placed and the editor says so.
-- **Short summaries** with filters: the repair estimate (tap a job to see it on the car), engine and electronics, and the underside. Specs, history, part-out values and pickup fold away below.
+- **Pills under the photos:** All · Repair · Engine · Underside · Car & pickup. **All** (the default) shows four short cards, each one answer and one picture: the repair cost with its parts and labor split and the biggest jobs; whether it runs, with the systems checked; how much of the underside is straight; and the miles, title and the three pickup steps. Tap a pill, or a card's **See all**, and only that part shows, in full, sliding down into place: every repair job (tap one to see it on the car) and part-out values; every fault code; every underside point; specs, history and pickup.
 - **The cold start** at the top of the BMW's page. A mechanic hears a lot in how an engine starts.
 
 **Around it**
@@ -81,6 +81,7 @@ Nothing is real: no accounts, payments or server.
 | Colours, type, corners and layout | `src/styles/global.css` |
 | The car list | `src/pages/ListPage.tsx` |
 | The car page | `src/pages/LotPage.tsx` |
+| The pills, short cards and full parts | `src/components/Details.tsx` |
 | The gallery and full-screen viewer | `src/components/Gallery.tsx` |
 | The bid panel, buy bar and bid editor | `src/components/Bid.tsx` |
 | Photos, 3D model, engine sound | `public/lot/` (BMW) and `public/lots/` (the rest) |

@@ -44,10 +44,10 @@ export function LiveBids({ slug, onAll }: { slug: string; onAll: () => void }) {
       </div>
       <ul className="ticker-list" aria-live="polite">
         <AnimatePresence initial={false} mode="popLayout">
-          {list.slice(0, 4).map((b, i) => <Row key={b.id} b={b} top={i === 0} now={now} />)}
+          {list.slice(0, 3).map((b, i) => <Row key={b.id} b={b} top={i === 0} now={now} />)}
         </AnimatePresence>
       </ul>
-      {list.length > 4 && <button type="button" className="link-btn ticker-all" onClick={onAll}>All {list.length} bids</button>}
+      {list.length > 3 && <button type="button" className="link-btn ticker-all" onClick={onAll}>All {list.length} bids</button>}
     </section>
   );
 }

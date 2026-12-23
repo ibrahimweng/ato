@@ -1,6 +1,7 @@
 // The car's media: the 3D model first (when Ato has one), then the capturer's photos,
-// then the video. One calm, rounded stage. The photos before and after lean in at the
-// edges so you can see there is more. Thumbnails below, grouped. Tap to see it full screen.
+// then the video. One centred photo; the ones before and after sit beside it, soft and
+// blurred, fading out before the edge of the page so you can see there is more.
+// Thumbnails below, grouped. Tap to see it full screen.
 
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -121,7 +122,9 @@ export function Gallery({ lot, index, onIndex, api, showPins, onTogglePins, visi
   const phone = w > 0 && w < 600;
   // The centre slide, and how far the next one sits: far enough to see a sliver of it.
   const S = phone ? 0.84 : 0.74;
-  const step = (phone ? 0.78 : 0.68) * w;
+  const SIDE = 0.88;
+  // Side by side with a small gap: half this slide, half the smaller next one, and 18px.
+  const step = phone ? 0.8 * w : S * w * (1 + SIDE) / 2 + 18;
   const dragX = drag ?? 0;
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -172,6 +175,7 @@ export function Gallery({ lot, index, onIndex, api, showPins, onTogglePins, visi
   return (
     <section className="gal" aria-roledescription="carousel" aria-label={`Photos of the ${lot.year} ${lot.make} ${lot.model}`}>
       <PinDetached.Provider value={phone}>
+      <div className="gal-bleed">
       <div
         className={`gal-stage ${drag !== null ? 'is-dragging' : ''}`}
         ref={setStage}
@@ -197,9 +201,10 @@ export function Gallery({ lot, index, onIndex, api, showPins, onTogglePins, visi
                 initial={false}
                 animate={{
                   x: d * step + dragX,
-                  scale: center ? 1 : 0.86,
-                  rotateY: center ? 0 : d > 0 ? -24 : 24,
-                  opacity: center ? (flight && !landed ? 0 : 1) : k === 1 ? 0.5 : 0,
+                  scale: center ? 1 : SIDE,
+                  opacity: center ? (flight && !landed ? 0 : 1) : k === 1 ? 0.55 : 0,
+                  filter: center ? 'blur(0px)' : 'blur(10px)',
+                  transitionEnd: center ? { filter: 'none' } : undefined,
                 }}
                 transition={drag !== null || !settled || (center && flight) ? { duration: 0 } : glide}
                 style={{ zIndex: 10 - k }}
@@ -236,6 +241,7 @@ export function Gallery({ lot, index, onIndex, api, showPins, onTogglePins, visi
             <button type="button" className="glass-note as-btn gal-expand" onClick={() => { sfx.tap(); setViewer(index); }} aria-label="See full screen"><Maximize2 size={13} /> Full screen</button>
           )}
         </div>
+      </div>
       </div>
       </PinDetached.Provider>
       {phone && <PinCard api={api} show={visible && showPins && viewer === null} />}
