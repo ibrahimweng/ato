@@ -1,25 +1,49 @@
-// The 3D view: a Gaussian splat built from the capture photos.
-// Loaded only when someone opens the 3D tab, because three.js and Spark are large.
+// The 3D view: a Gaussian splat Ato builds from the capture photos.
+// Loaded a moment after the page opens, because three.js and Spark are large.
+// It only draws while it is the card in the middle of the ring.
 
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 import { RotateCcw } from 'lucide-react';
-import { FINDINGS, PINS_3D, findingById } from '../data/lot';
-import { SeverityDot } from './Bits';
+import { FINDINGS, PINS_3D } from '../data/lot';
+import { PinDot, type PinApi } from './Pins';
 
 const START = { az: 140, el: 1.5, dist: 6.8 };
+const IDS = FINDINGS.map((f) => f.id).filter((id) => PINS_3D[id]);
 
-export default function Splat({ active, onPin, showPins }: { active: string | null; onPin: (id: string) => void; showPins: boolean }) {
+type Props = {
+  live: boolean;
+  showPins: boolean;
+  api: PinApi;
+  /** Scroll-wheel moves that are not a pinch go back to the page and the ring. */
+  onWheelPass: (e: WheelEvent) => void;
+  onReady: () => void;
+};
+
+export default function Splat({ live, showPins, api, onWheelPass, onReady }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const pinEls = useRef<Record<string, HTMLButtonElement | null>>({});
+  const pinEls = useRef<Record<string, HTMLDivElement | null>>({});
+  const liveRef = useRef(live);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const touched = useRef(false);
   const reset = useRef<() => void>(() => {});
+  const passRef = useRef(onWheelPass);
+  passRef.current = onWheelPass;
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [moved, setMoved] = useState(false);
+  // Pin cards only open on the 3D car while it is the card in the middle.
+  const pinApi: PinApi = live && showPins ? api : { ...api, active: null, hover: null };
+
+  useEffect(() => {
+    liveRef.current = live;
+    const c = controlsRef.current;
+    if (c) { c.enabled = live; c.autoRotate = live && !touched.current; }
+  }, [live]);
 
   useEffect(() => {
     const el = wrap.current;
@@ -34,27 +58,39 @@ export default function Splat({ active, onPin, showPins }: { active: string | nu
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#eeede9');
+    scene.background = new THREE.Color('#f2f2f2');
     const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 100);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controlsRef.current = controls;
+    // Let a finger scroll the page up and down; sideways turns the car.
+    renderer.domElement.style.touchAction = 'pan-y';
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = false;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 10;
+    controls.minPolarAngle = 0.5;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.autoRotateSpeed = 0.6;
+    controls.enabled = liveRef.current;
+    controls.autoRotate = liveRef.current;
     const place = () => {
       const a = (START.az * Math.PI) / 180;
       camera.position.set(Math.sin(a) * START.dist, START.el, Math.cos(a) * START.dist);
       controls.target.set(0, 0.6, 0);
       controls.update();
     };
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.enablePan = false;
-    controls.minDistance = 2.6;
-    controls.maxDistance = 10;
-    controls.minPolarAngle = 0.12;
-    controls.maxPolarAngle = Math.PI * 0.485;
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.7;
-    controls.addEventListener('start', () => { controls.autoRotate = false; setMoved(true); });
+    controls.addEventListener('start', () => { touched.current = true; controls.autoRotate = false; setMoved(true); });
     place();
-    reset.current = () => { place(); controls.autoRotate = true; setMoved(false); };
+    reset.current = () => { place(); touched.current = false; controls.autoRotate = liveRef.current; setMoved(false); };
+
+    // Only a pinch (ctrl + wheel) zooms. Any other wheel scrolls the page or moves the ring.
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey && liveRef.current) return;
+      e.stopPropagation();
+      passRef.current(e);
+    };
+    el.addEventListener('wheel', wheel, { capture: true, passive: false });
 
     const spark = new SparkRenderer({ renderer });
     scene.add(spark);
@@ -63,11 +99,12 @@ export default function Splat({ active, onPin, showPins }: { active: string | nu
       onProgress: (e) => { if (e.total) setProgress(e.loaded / e.total); },
     });
     scene.add(mesh);
-    mesh.initialized.then(() => setReady(true), () => setFailed(true));
+    mesh.initialized.then(() => { setReady(true); onReady(); }, () => setFailed(true));
 
     const size = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
+      if (!w || !h) return;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -79,13 +116,16 @@ export default function Splat({ active, onPin, showPins }: { active: string | nu
     const v = new THREE.Vector3();
     const out = new THREE.Vector3();
     const toCam = new THREE.Vector3();
-    const ids = FINDINGS.map((f) => f.id).filter((id) => PINS_3D[id]);
+    let drawn = 0;
     renderer.setAnimationLoop(() => {
+      // Off to the side, or covered by the bid editor: draw a few frames so it looks right, then rest.
+      const resting = !liveRef.current || document.documentElement.classList.contains('bar-open');
+      if (resting) { if (drawn > 2) return; drawn++; } else drawn = 0;
       controls.update();
       renderer.render(scene, camera);
       const w = el.clientWidth;
       const h = el.clientHeight;
-      for (const id of ids) {
+      for (const id of IDS) {
         const pin = pinEls.current[id];
         if (!pin) continue;
         const [x, y, z] = PINS_3D[id];
@@ -94,45 +134,43 @@ export default function Splat({ active, onPin, showPins }: { active: string | nu
         toCam.set(camera.position.x - x, camera.position.y - y, camera.position.z - z).normalize();
         const facing = out.dot(toCam) > -0.12;
         v.set(x, y, z).project(camera);
-        pin.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -50%)`;
+        const px = ((v.x + 1) / 2) * w;
+        const py = ((1 - v.y) / 2) * h;
+        pin.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
         pin.style.opacity = facing && v.z < 1 ? '1' : '0';
         pin.style.pointerEvents = facing ? 'auto' : 'none';
+        pin.dataset.h = w < 500 ? (px < w * 0.36 ? 'l' : px > w * 0.64 ? 'r' : 'c') : px > w * 0.56 ? 'r' : 'l';
+        pin.dataset.v = w < 500 || py < h * 0.46 ? 'b' : 't';
       }
     });
 
     return () => {
       renderer.setAnimationLoop(null);
+      el.removeEventListener('wheel', wheel, { capture: true });
       ro.disconnect();
       controls.dispose();
+      controlsRef.current = null;
       mesh.dispose();
       renderer.dispose();
     };
-  }, []);
+  }, [onReady]);
 
   return (
-    <div className="splat" ref={wrap}>
+    <div className={`splat ${ready ? 'is-ready' : ''}`} ref={wrap} data-orbit={live && ready ? 'on' : undefined}>
       <canvas ref={canvas} />
-      {showPins && ready && (
-        <div className="pins pins-3d">
-          {FINDINGS.filter((f) => PINS_3D[f.id]).map((f) => (
-            <button key={f.id} ref={(n) => { pinEls.current[f.id] = n; }} type="button" className={`pin ${active === f.id ? 'on' : ''}`} onClick={() => onPin(f.id)} aria-label={`${f.no}. ${findingById(f.id)?.title}`}>
-              <SeverityDot severity={f.severity} no={f.no} />
-            </button>
+      {ready && (
+        <div className={`pins pins-3d ${showPins && live ? '' : 'is-hidden'}`}>
+          {IDS.map((id) => (
+            <PinDot key={id} id={id} api={pinApi} h="l" v="t" refFn={(n) => { pinEls.current[id] = n; }} />
           ))}
         </div>
       )}
-      {!ready && !failed && (
-        <div className="splat-loading">
-          <div className="ring" style={{ ['--p' as string]: progress }} />
-          <span>Loading the 3D model · {Math.round(progress * 100)}%</span>
-        </div>
-      )}
-      {failed && <div className="splat-loading"><span>This browser can’t show the 3D model. Try the 360° view.</span></div>}
-      {ready && (
-        <div className="stage-hint">
-          {moved ? <button type="button" className="glass-btn" onClick={() => reset.current()}><RotateCcw size={14} /> Reset view</button> : <span className="glass-note">Drag to turn · pinch or scroll to zoom</span>}
-        </div>
-      )}
+      <div className="card-chip">
+        {failed ? <span className="glass-note">This browser can’t show 3D</span>
+          : !ready ? <span className="glass-note"><span className="mini-ring" style={{ ['--p' as string]: progress }} /> Building 3D · {Math.round(progress * 100)}%</span>
+            : moved ? <button type="button" className="glass-note as-btn" onClick={() => reset.current()}><RotateCcw size={13} /> Reset view</button>
+              : <span className="glass-note">Drag to turn · pinch to zoom</span>}
+      </div>
     </div>
   );
 }

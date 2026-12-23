@@ -1,6 +1,6 @@
 # Ato
 
-A clickable prototype of a salvage car auction built for repair shops. A wrecked 2003 BMW M5 is captured on site, Ato turns the photos into a 360° view and a 3D model, pins and prices every bit of damage, and lets a buyer check their profit and bid without stress.
+Damaged cars for people who fix things. A clickable prototype of a salvage car auction: a wrecked 2003 BMW M5 is photographed on site, Ato turns the photos into a 3D model, pins and prices every bit of damage, and lets a buyer bid without stress.
 
 It's built for the web and works like a phone app on phones.
 
@@ -28,16 +28,14 @@ For link previews on X and some chat apps, change `/og.jpg` in `index.html` to t
 
 ## What's in it
 
-**Bidder** (the default view)
-
-- **Photos, 360°, 3D and Video** in one viewer. Damage pins stay on the car in every view. Tap a pin to see the part, the fix, the parts cost and the labor hours.
-- **Repair summary**, always visible: frame, airbags, engine and the total repair estimate. The full estimate, specs, history and pickup details fold away until you need them.
-- **Engine and electronics**: a cold-start recording, the scanner codes in plain words, and an underside check.
-- **The bid card** on the right holds everything about money: the live price and clock, your wallet and buying power, a profit check (fix and sell, or part it out), and the bid history. **Place a bid** opens the amount editor inside the card. You press and hold to confirm, so a stray tap never places a bid. On phones the bottom bar grows into the same editor.
-
-**Capture** (the switch in the top bar)
-
-The flow for the person who photographs the car at the yard: the job, a guided 360° walk-around, confirming the damage Ato spotted, recording the engine and reading codes, four underside photos, then Ato builds the 3D model. **See it as a bidder** opens the new listing.
+- **The cold start**, at the top of the page. A mechanic hears a lot in how an engine starts.
+- **The ring.** One curved, looping row of cards. The 3D model comes first: drag to turn it, pinch to zoom. Swipe on for the capturer's photos, then the video when there is one. The cards beside the middle one lean in and fade, so you can tell there's more.
+- **Damage pins** on the 3D car and on every photo. Point at one (tap on a phone) to see the part, the fix, the parts cost, the labor and the total. The pins hide once you scroll down.
+- **Live bids**, small and always on screen beside the car on wide screens: the last three bids with their times counting up, new bids sliding in, and how many people are watching. On smaller screens the latest bid sits in the buy bar.
+- **The buy bar** at the bottom: price, clock and button side by side. **Place a bid** grows the bar into the bid editor. You press and hold to confirm, so a stray tap never places a bid. If someone bids first while you hold, nothing is placed and the editor says so.
+- **Three short summaries** with filters: the repair estimate (tap a job to see it on the car), engine and electronics, and the underside. Specs, history, part-out values and pickup fold away below.
+- **The wallet**, a quiet drop-down in the top bar: what's available, what's held for your bids, and recent activity, including holds as they're taken and returned.
+- **Capture**, from the link in the footer: the flow for the person who photographs the car. The job, a guided walk-around, confirming the damage Ato spotted, recording the engine and reading codes, four underside photos, then Ato builds the 3D model.
 
 ## How the demo auction works
 
@@ -55,15 +53,16 @@ Nothing is real: no accounts, payments or server.
 
 | What | File |
 | --- | --- |
-| The car, damage, estimate, codes, underside, history | `src/data/lot.ts` |
-| Fees, the 10% hold, bid steps, profit maths | `src/lib/money.ts` |
+| The car, damage, estimate, codes, underside, history, photo pins | `src/data/lot.ts` |
+| Fees, the 10% hold, bid steps | `src/lib/money.ts` |
 | The story: timings, rivals, the 20-second rule | `src/lib/auction.ts` |
 | Sounds and vibration | `src/lib/sound.ts` |
 | Colours, type and layout | `src/styles/global.css` |
-| Photos, 360° frames, video, 3D model, engine sound | `public/lot/` |
+| The ring | `src/components/Ring.tsx` |
+| Photos, 3D model, engine sound | `public/lot/` |
 
-Pin positions for the photos and the 360° frames are in `src/data/gen/`. They were worked out from the 3D scan, so they line up with the car in every frame.
+Photo pins are placed by percent in `PHOTOS` in `src/data/lot.ts`. Pins on the 3D model are in `src/data/gen/pins3d.json`. To add a video, set `LOT.video` to `{ src, poster }`; it becomes the last card in the ring.
 
 ## Credits
 
-See [CREDITS.md](CREDITS.md). The car comes from a CC BY 4.0 scan, so keep the credit line in the footer.
+See [CREDITS.md](CREDITS.md). Keep the credit lines in the footer: the 3D model is CC BY 4.0 and the photos are CC BY-SA 2.0.

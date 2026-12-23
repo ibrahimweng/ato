@@ -1,11 +1,11 @@
 {
   "name": "Ato",
   "short_name": "Ato",
-  "description": "Salvage car auctions for repair shops, with verified 3D captures.",
+  "description": "Damaged cars for people who fix things, with verified 3D captures.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F6F5F2",
-  "theme_color": "#F6F5F2",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "icons": [
     { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },

@@ -1,14 +1,15 @@
+// Bidding: one slim bar stuck to the bottom of the screen with the price, the clock and
+// the button side by side. "Place a bid" grows the bar into the editor, in place.
+
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, ChevronDown, Minus, Plus, ShieldCheck, Wallet, X } from 'lucide-react';
-import { LOT, WALLET, rival } from '../data/lot';
-import { dismiss, placeBid, useAuction, type Notice } from '../lib/auction';
-import { ago } from '../lib/hooks';
-import { buyingPower, fees, holdFor, increment, maxFor, nextBid, profitAt, total, usd, type Plan } from '../lib/money';
+import { Check, ChevronDown, Minus, Plus, X } from 'lucide-react';
+import { WALLET } from '../data/lot';
+import { dismiss, getAuction, placeBid, useAuction, type Notice } from '../lib/auction';
+import { buyingPower, fees, holdFor, increment, nextBid, total, usd } from '../lib/money';
 import { sfx } from '../lib/sound';
-import { Avatar, Countdown, Rolling, StandingLine, spring, type Standing } from './Bits';
-
-const POWER = buyingPower(WALLET);
+import { Countdown, Rolling, StandingLine, glide, spring, type Standing } from './Bits';
+import { LatestBid } from './Ticker';
 
 function useStanding(): Standing {
   const s = useAuction();
@@ -44,7 +45,7 @@ export function HoldButton({ label, onDone, disabled, ms = 650 }: { label: strin
   return (
     <button
       type="button"
-      className="btn btn-primary btn-hold"
+      className="btn btn-primary btn-lg btn-hold"
       disabled={disabled}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); begin(); }}
       onPointerUp={stop}
@@ -60,18 +61,20 @@ export function HoldButton({ label, onDone, disabled, ms = 650 }: { label: strin
   );
 }
 
-/* ---------- the editor that opens inside the card ---------- */
+/* ---------- the editor the bar grows into ---------- */
 
-type EditorProps = { initial?: { amount: number; mode: 'once' | 'max' }; plan: Plan; onClose: () => void; onPlaced: () => void };
+type EditorProps = { initial: { amount: number; mode: 'once' | 'max' }; onPlaced: () => void };
 
-export function BidEditor({ initial, plan, onClose, onPlaced }: EditorProps) {
+function BidEditor({ initial, onPlaced }: EditorProps) {
   const s = useAuction();
   const leading = s.leader === 'you';
   const min = nextBid(s.current);
-  const [mode, setMode] = useState<'once' | 'max'>(initial?.mode ?? (leading ? 'max' : 'once'));
-  const [amount, setAmount] = useState(Math.max(min, initial?.amount ?? min));
+  const [mode, setMode] = useState<'once' | 'max'>(initial.mode);
+  const [amount, setAmount] = useState(Math.max(min, initial.amount));
   const [moved, setMoved] = useState(false);
   const [showFees, setShowFees] = useState(false);
+  const [missed, setMissed] = useState<number | null>(null);
+  const power = buyingPower(WALLET);
 
   // If someone bids while you're choosing, keep your amount valid and say so.
   useEffect(() => {
@@ -79,25 +82,15 @@ export function BidEditor({ initial, plan, onClose, onPlaced }: EditorProps) {
   }, [min, amount]);
 
   const step = increment(amount);
-  const profit = profitAt(amount, plan);
-  const over = amount > POWER;
-  const target = maxFor(3000, plan);
-
-  const place = () => {
-    placeBid(amount, mode);
-    onPlaced();
-  };
+  const over = amount > power;
+  const quick = [{ l: `Next ${usd(min)}`, v: min }, { l: '+$500', v: amount + 500 }, { l: '+$1,000', v: amount + 1000 }];
 
   return (
-    <motion.div className="editor" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4, transition: { duration: 0.12 } }} transition={spring}>
-      <div className="editor-head">
-        <span className="eyebrow">{mode === 'max' ? 'Your max bid' : 'Your bid'}</span>
-        <button type="button" className="icon-btn ghost" onClick={() => { sfx.tap(); onClose(); }} aria-label="Close"><X size={16} /></button>
-      </div>
-
+    <motion.div className="editor" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { ...spring, delay: 0.06 } }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
       <div className="stepper">
         <button type="button" className="step-btn" onClick={() => { sfx.tap(); setAmount((a) => Math.max(min, a - increment(a - 1))); }} disabled={amount <= min} aria-label={`Lower by ${usd(step)}`}><Minus size={18} /></button>
         <div className="step-value">
+          <span className="eyebrow">{mode === 'max' ? 'Your max' : 'Your bid'}</span>
           <Rolling value={amount} className="amount-lg" />
           <AnimatePresence>{moved && <motion.span className="step-note" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>Price moved, updated</motion.span>}</AnimatePresence>
         </div>
@@ -105,7 +98,7 @@ export function BidEditor({ initial, plan, onClose, onPlaced }: EditorProps) {
       </div>
 
       <div className="chips" role="group" aria-label="Quick amounts">
-        {[{ l: `Next ${usd(min)}`, v: min }, { l: `+${usd(500)}`, v: amount + 500 }, { l: `$3k profit: ${usd(target)}`, v: Math.max(min, target) }].map((c) => (
+        {quick.map((c) => (
           <button key={c.l} type="button" className={`chip ${c.v === amount ? 'on' : ''}`} onClick={() => { sfx.tap(); setAmount(c.v); }}>{c.l}</button>
         ))}
       </div>
@@ -113,18 +106,14 @@ export function BidEditor({ initial, plan, onClose, onPlaced }: EditorProps) {
       <div className="seg" role="radiogroup" aria-label="Bid type">
         {(['once', 'max'] as const).map((m) => (
           <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => { sfx.tap(); setMode(m); }}>
-            {mode === m && <motion.span layoutId="seg-pill" className="seg-pill" transition={spring} />}
+            {mode === m && <motion.span layoutId="bid-mode-pill" className="seg-pill" transition={spring} />}
             <span>{m === 'once' ? 'Bid this amount' : 'Set a max'}</span>
           </button>
         ))}
       </div>
-      <p className="hint">{mode === 'max' ? 'Ato bids for you, one step at a time, only as high as needed.' : 'One bid at this price. You can raise it any time.'}</p>
+      <p className="hint">{mode === 'max' ? 'Ato bids for you, one step at a time, only as high as it needs to.' : leading ? 'You’re ahead. This raises your bid.' : 'One bid at this price. You can raise it any time.'}</p>
 
       <div className="editor-lines">
-        <div className="line">
-          <span>Profit if you win at this price</span>
-          <strong className={profit >= 2500 ? 'good' : profit >= 0 ? 'warn' : 'bad'}>{usd(profit)}</strong>
-        </div>
         <button type="button" className="line line-btn" onClick={() => setShowFees((v) => !v)} aria-expanded={showFees}>
           <span>You pay, with fees</span>
           <strong>{usd(total(amount))} <ChevronDown size={14} className={showFees ? 'flip' : ''} /></strong>
@@ -137,225 +126,83 @@ export function BidEditor({ initial, plan, onClose, onPlaced }: EditorProps) {
           )}
         </AnimatePresence>
         <div className="line muted">
-          <span>Held from your wallet</span>
+          <span>Held from your wallet<small>Back the moment you’re outbid</small></span>
           <span>{usd(holdFor(amount))}</span>
         </div>
       </div>
 
       {over
-        ? <p className="hint bad">That’s more than your buying power of {usd(POWER)}. Add money to your wallet to go higher.</p>
-        : <HoldButton label={mode === 'max' ? `Hold to set max ${usd(amount)}` : `Hold to bid ${usd(amount)}`} onDone={place} />}
+        ? <p className="hint bad">That’s more than you can bid with your wallet ({usd(power)}). Add money to go higher.</p>
+        : <>
+          <AnimatePresence>
+            {missed !== null && (
+              <motion.p className="hint missed" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
+                Someone bid {usd(missed)} first. Nothing was placed. Hold again to bid {usd(amount)}.
+              </motion.p>
+            )}
+          </AnimatePresence>
+          <HoldButton label={mode === 'max' ? `Hold to set max ${usd(amount)}` : `Hold to bid ${usd(amount)}`} onDone={() => {
+            if (placeBid(amount, mode)) onPlaced();
+            else { setMissed(getAuction().current); sfx.outbid(); }
+          }} />
+        </>}
     </motion.div>
   );
 }
 
-/* ---------- profit check ---------- */
+/* ---------- the bar ---------- */
 
-export function ProfitCheck({ plan, onPlan, onUseMax }: { plan: Plan; onPlan: (p: Plan) => void; onUseMax: (amount: number) => void }) {
-  const s = useAuction();
-  const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState(3000);
-  const at = s.leader === 'you' ? s.current : nextBid(s.current);
-  const profit = profitAt(at, plan);
-  const max = maxFor(target, plan);
-  return (
-    <div className={`profit ${open ? 'open' : ''}`}>
-      <button type="button" className="profit-row" onClick={() => { sfx.tap(); setOpen((v) => !v); }} aria-expanded={open}>
-        <span className="profit-label">Profit check<small>{plan === 'fix' ? 'Fix and sell' : 'Part it out'} · at {usd(at)}</small></span>
-        <span className={`profit-value ${profit >= 2500 ? 'good' : profit >= 0 ? 'warn' : 'bad'}`}><Rolling value={profit} /></span>
-        <ChevronDown size={16} className={`chev ${open ? 'flip' : ''}`} />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div className="profit-body" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring}>
-            <div className="seg seg-sm" role="radiogroup" aria-label="Plan">
-              {(['fix', 'parts'] as const).map((p) => (
-                <button key={p} type="button" role="radio" aria-checked={plan === p} className={plan === p ? 'on' : ''} onClick={() => { sfx.tap(); onPlan(p); }}>
-                  {plan === p && <motion.span layoutId="plan-pill" className="seg-pill" transition={spring} />}
-                  <span>{p === 'fix' ? 'Fix and sell' : 'Part it out'}</span>
-                </button>
-              ))}
-            </div>
-            <ul className="calc">
-              {plan === 'fix' ? (
-                <>
-                  <li><span>Sells for once fixed</span><span>{usd(LOT.valueFixed)}</span></li>
-                  <li><span>Repairs, parts and labor</span><span>−{usd(LOT.valueFixed - profit - total(at))}</span></li>
-                </>
-              ) : (
-                <>
-                  <li><span>Parts sell for</span><span>{usd(profit + total(at) + LOT.dismantleCost)}</span></li>
-                  <li><span>Taking it apart</span><span>−{usd(LOT.dismantleCost)}</span></li>
-                </>
-              )}
-              <li><span>Price with fees</span><span>−{usd(total(at))}</span></li>
-              <li className="sum"><span>You make</span><span>{usd(profit)}</span></li>
-            </ul>
-            <div className="target">
-              <span>To make at least</span>
-              <div className="chips">
-                {[2000, 3000, 5000].map((t) => <button key={t} type="button" className={`chip ${t === target ? 'on' : ''}`} onClick={() => { sfx.tap(); setTarget(t); }}>{usd(t)}</button>)}
-              </div>
-            </div>
-            <div className="target-out">
-              <span>stop at <strong>{usd(max)}</strong></span>
-              <button type="button" className="btn btn-quiet btn-sm" disabled={max < nextBid(s.current)} onClick={() => { sfx.tap(); onUseMax(max); }}>Use as my max</button>
-            </div>
-            <p className="fine">Repair figures come from the capture estimate at $68 an hour. Values are for a rebuilt title in California.</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-/* ---------- wallet and history, small ---------- */
-
-function WalletRow() {
-  const s = useAuction();
-  const held = s.you.held;
-  return (
-    <div className="wallet-row">
-      <Wallet size={15} aria-hidden />
-      <span>Wallet <strong>{usd(WALLET - held)}</strong></span>
-      <span className="dot-sep" aria-hidden />
-      <span>{held ? <>Held <strong>{usd(held)}</strong></> : <>Can bid up to <strong>{usd(POWER)}</strong></>}</span>
-    </div>
-  );
-}
-
-export function BidHistory({ limit = 4 }: { limit?: number }) {
-  const s = useAuction();
-  const [all, setAll] = useState(false);
-  const list = [...s.bids].reverse();
-  const shown = all ? list : list.slice(0, limit);
-  return (
-    <div className="history">
-      <div className="history-head"><span>Bids</span><span>{s.bids.length} bids · {new Set(s.bids.map((b) => b.by)).size} bidders</span></div>
-      <ul>
-        <AnimatePresence initial={false}>
-          {shown.map((b, i) => (
-            <motion.li key={b.id} layout className={`${b.by === 'you' ? 'mine' : ''} ${i === 0 ? 'top' : ''}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>
-              <Avatar by={b.by} size={24} />
-              <span className="who">{b.by === 'you' ? (b.auto ? 'You (auto)' : 'You') : rival(b.by).name}</span>
-              <span className="when">{ago(b.at, s.now)}</span>
-              <span className="amt">{usd(b.amount)}</span>
-            </motion.li>
-          ))}
-        </AnimatePresence>
-      </ul>
-      {list.length > limit && <button type="button" className="link-btn" onClick={() => setAll((v) => !v)}>{all ? 'Show less' : `Show all ${list.length}`}</button>}
-    </div>
-  );
-}
-
-/* ---------- the card on the right (laptop) ---------- */
-
-export function BidCard({ plan, onPlan }: { plan: Plan; onPlan: (p: Plan) => void }) {
+export function BuyBar({ showLatest }: { showLatest: boolean }) {
   const s = useAuction();
   const standing = useStanding();
   const [editor, setEditor] = useState<null | { amount: number; mode: 'once' | 'max' }>(null);
   const [placed, setPlaced] = useState(false);
-  const open = (amount = nextBid(s.current), mode: 'once' | 'max' = s.leader === 'you' ? 'max' : 'once') => { sfx.tap(); setEditor({ amount, mode }); };
-  useEffect(() => { if (s.phase !== 'live') setEditor(null); }, [s.phase]);
+  const live = s.phase === 'live';
+  const open = () => { sfx.tap(); setEditor({ amount: nextBid(s.current), mode: s.leader === 'you' ? 'max' : 'once' }); };
+  const close = () => { sfx.tap(); setEditor(null); };
 
-  return (
-    <motion.section layout className={`card bid-card is-${standing}`} transition={spring} aria-label="Bidding">
-      <motion.div layout="position" className="bid-top">
-        <StandingLine standing={standing} bids={s.you.bids} />
-        <Countdown endAt={s.endAt} now={s.now} extendedAt={s.extendedAt} />
-      </motion.div>
-
-      <motion.div layout="position" className="bid-price">
-        <span className="eyebrow">Current bid</span>
-        <Rolling value={s.current} className="amount-xl" />
-        <span className="sub">{s.bids.length} bids · {s.watching} watching{s.you.max && s.leader === 'you' ? ` · your max ${usd(s.you.max)}` : ''}</span>
-      </motion.div>
-
-      <AnimatePresence mode="popLayout" initial={false}>
-        {editor ? (
-          <BidEditor key="editor" initial={editor} plan={plan} onClose={() => setEditor(null)} onPlaced={() => { setEditor(null); setPlaced(true); setTimeout(() => setPlaced(false), 1600); }} />
-        ) : (
-          <motion.div key="cta" layout className="bid-cta" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
-            <motion.button
-              type="button"
-              className={`btn btn-primary btn-lg ${placed ? 'is-done' : ''}`}
-              onClick={() => open()}
-              whileTap={{ scale: 0.98 }}
-              disabled={s.phase !== 'live'}
-            >
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.span key={placed ? 'done' : standing} className="btn-label" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={spring}>
-                  {placed ? <><Check size={18} /> Bid placed</> : standing === 'winning' ? 'Raise my max' : standing === 'outbid' ? `Bid ${usd(nextBid(s.current))}` : 'Place a bid'}
-                </motion.span>
-              </AnimatePresence>
-            </motion.button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <motion.div layout="position" className="bid-meta">
-        <ProfitCheck plan={plan} onPlan={onPlan} onUseMax={(m) => open(m, 'max')} />
-        <WalletRow />
-      </motion.div>
-
-      <motion.div layout="position">
-        <BidHistory />
-      </motion.div>
-
-      <motion.p layout="position" className="trust-line"><ShieldCheck size={14} aria-hidden /> Verified seller · Holds come back the moment you’re outbid</motion.p>
-    </motion.section>
-  );
-}
-
-/* ---------- phones: a bar that grows into the editor ---------- */
-
-export function BidBar({ plan, onPlan }: { plan: Plan; onPlan: (p: Plan) => void }) {
-  const s = useAuction();
-  const standing = useStanding();
-  const [editor, setEditor] = useState<null | { amount: number; mode: 'once' | 'max' }>(null);
-  const [placed, setPlaced] = useState(false);
-  const open = (amount = nextBid(s.current), mode: 'once' | 'max' = s.leader === 'you' ? 'max' : 'once') => { sfx.tap(); setEditor({ amount, mode }); };
-  useEffect(() => { if (s.phase !== 'live') setEditor(null); }, [s.phase]);
+  useEffect(() => { if (!live) setEditor(null); }, [live]);
   useEffect(() => {
-    document.documentElement.classList.toggle('lock', !!editor);
-    return () => document.documentElement.classList.remove('lock');
+    if (!editor) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setEditor(null); };
+    window.addEventListener('keydown', k);
+    document.documentElement.classList.add('bar-open');
+    return () => { window.removeEventListener('keydown', k); document.documentElement.classList.remove('bar-open'); };
   }, [editor]);
+
+  const cta = placed ? 'done' : standing;
+  const ctaLabel = placed ? <><Check size={18} /> Bid placed</> : standing === 'winning' ? 'Raise my max' : standing === 'outbid' ? `Bid ${usd(nextBid(s.current))}` : 'Place a bid';
 
   return (
     <>
       <AnimatePresence>
-        {editor && <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setEditor(null)} />}
+        {editor && <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} />}
       </AnimatePresence>
-      <motion.div layout className={`bid-bar is-${standing} ${editor ? 'is-open' : ''}`} transition={spring} style={{ borderRadius: 22 }}>
-        {editor && (
-          <motion.div layout="position" className="bar-grab" aria-hidden />
-        )}
-        <motion.div layout="position" className="bar-row">
+      <motion.div layout className={`buy-bar is-${standing} ${editor ? 'is-open' : ''}`} transition={glide} style={{ borderRadius: 24 }} role="region" aria-label="Bid on this car">
+        <motion.div layout="position" transition={glide} className="bar-main">
           <div className="bar-price">
             <StandingLine standing={standing} bids={s.you.bids} />
-            <Rolling value={s.current} className="amount-md" />
+            <div className="bar-price-row">
+              <Rolling value={s.current} className="amount-md" />
+              <span className="bar-sub">{s.bids.length} bids{s.you.max && s.leader === 'you' ? ` · your max ${usd(s.you.max)}` : ''}</span>
+            </div>
+            {showLatest && !editor && <LatestBid />}
           </div>
           <Countdown endAt={s.endAt} now={s.now} extendedAt={s.extendedAt} />
+          {editor ? (
+            <button type="button" className="icon-btn bar-close" onClick={close} aria-label="Close"><X size={17} /></button>
+          ) : (
+            <motion.button type="button" className={`btn btn-primary btn-lg bar-cta ${placed ? 'is-done' : ''}`} onClick={open} whileTap={{ scale: 0.97 }} disabled={!live}>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span key={cta} className="btn-label" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={spring}>
+                  {live ? ctaLabel : 'Auction closed'}
+                </motion.span>
+              </AnimatePresence>
+            </motion.button>
+          )}
         </motion.div>
         <AnimatePresence mode="popLayout" initial={false}>
-          {editor ? (
-            <motion.div key="ed" className="bar-editor" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
-              <BidEditor initial={editor} plan={plan} onClose={() => setEditor(null)} onPlaced={() => { setEditor(null); setPlaced(true); setTimeout(() => setPlaced(false), 1600); }} />
-              <ProfitCheck plan={plan} onPlan={onPlan} onUseMax={(m) => setEditor({ amount: m, mode: 'max' })} />
-              <WalletRow />
-            </motion.div>
-          ) : (
-            <motion.div key="cta" layout="position" className="bar-cta" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
-              <motion.button type="button" className={`btn btn-primary btn-lg ${placed ? 'is-done' : ''}`} onClick={() => open()} whileTap={{ scale: 0.98 }} disabled={s.phase !== 'live'}>
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span key={placed ? 'done' : standing} className="btn-label" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={spring}>
-                    {placed ? <><Check size={18} /> Bid placed</> : standing === 'winning' ? 'Raise my max' : standing === 'outbid' ? `Bid ${usd(nextBid(s.current))}` : 'Place a bid'}
-                  </motion.span>
-                </AnimatePresence>
-              </motion.button>
-            </motion.div>
-          )}
+          {editor && <BidEditor key="editor" initial={editor} onPlaced={() => { setEditor(null); setPlaced(true); setTimeout(() => setPlaced(false), 1600); }} />}
         </AnimatePresence>
       </motion.div>
     </>

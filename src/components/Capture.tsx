@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Camera, Check, Cpu, MapPin, Mic, Pause, Play, ScanLine, Upload } from 'lucide-react';
-import { CODES, ENGINE_PEAKS, FINDINGS, LOT, SPIN, photoSrc, spinSrc } from '../data/lot';
+import { CODES, ENGINE_PEAKS, FINDINGS, LOT, PHOTOS, SPIN, photoSrc, spinSrc } from '../data/lot';
 import { sfx } from '../lib/sound';
 import { SeverityDot, spring } from './Bits';
 
@@ -40,7 +40,7 @@ function Job({ onStart }: { onStart: () => void }) {
       <span className="eyebrow">Today · Job 3 of 7</span>
       <h1>{LOT.title}</h1>
       <p className="cap-where"><MapPin size={14} /> {LOT.yard} yard · Row F, bay 12 · Lot {LOT.number}</p>
-      <img className="cap-job-img" src={photoSrc('hero', true)} alt="" />
+      <img className="cap-job-img" src={photoSrc('rear34')} alt="" />
       <ul className="cap-list">
         {list.map(([a, b], i) => <li key={a}><span className="cap-num">{i + 1}</span><span><strong>{a}</strong><small>{b}</small></span></li>)}
       </ul>
@@ -60,12 +60,13 @@ function Walk({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(t);
   }, [shots, paused, n]);
   const done = shots >= n;
-  const frame = Math.min(n - 1, shots);
+  // The viewfinder shows the capturer's real photos as they walk round, never frames from the 3D model.
+  const photo = PHOTOS[Math.min(PHOTOS.length - 1, Math.floor((Math.min(n - 1, shots) / n) * PHOTOS.length))];
   const R = 46;
   return (
     <div className="cap-step">
       <div className="viewfinder">
-        <img src={spinSrc(frame)} alt="" />
+        <img src={photoSrc(photo.id)} alt="" />
         <div className="vf-frame" aria-hidden><i /><i /><i /><i /></div>
         <div className="vf-top">
           <span className="glass-note"><span className="rec" /> {done ? 'Walk-around done' : paused ? 'Paused' : 'Walk slowly around the car'}</span>
@@ -105,7 +106,7 @@ function Damage({ onDone }: { onDone: () => void }) {
         <ul className="confirm-list">
           {items.map((f) => (
             <motion.li key={f.id} layout className={state[f.id] ? `is-${state[f.id]}` : ''} transition={spring}>
-              <img src={photoSrc(f.photo, true)} alt="" />
+              {f.photo ? <img src={photoSrc(f.photo, true)} alt="" /> : <span className="confirm-noimg" aria-hidden>3D</span>}
               <span className="confirm-main"><SeverityDot severity={f.severity} no={f.no} size="sm" /><strong>{f.title}</strong></span>
               <span className="confirm-btns">
                 {state[f.id] ? (
@@ -255,7 +256,7 @@ function Build({ onView }: { onView: () => void }) {
         <AnimatePresence>
           {done && (
             <motion.div className="build-done" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
-              <p><strong>Listing ready.</strong> 409,000-point 3D model, 360° view, 8 damage pins and a repair estimate, all from your photos.</p>
+              <p><strong>Listing ready.</strong> 409,000-point 3D model, 360° view, {FINDINGS.filter((f) => f.severity !== 'ok').length} damage pins and a repair estimate, all from your photos.</p>
               <button type="button" className="btn btn-primary btn-lg" onClick={() => { sfx.tap(); onView(); }}>See it as a bidder</button>
             </motion.div>
           )}

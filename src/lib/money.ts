@@ -1,7 +1,5 @@
 // Money rules for the demo auction. One place, so every screen agrees.
 
-import { LOT, PARTS_VALUE, REPAIR_TOTAL } from '../data/lot';
-
 export const usd = (n: number) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
 
 /** The smallest step a bid can go up by. */
@@ -26,19 +24,3 @@ export const fees = (bid: number): FeeLine[] => [
 
 export const feeTotal = (bid: number) => fees(bid).reduce((s, f) => s + f.amount, 0);
 export const total = (bid: number) => bid + feeTotal(bid);
-
-export type Plan = 'fix' | 'parts';
-
-/** What you'd take home before your own time, if you win at this price. */
-export const profitAt = (bid: number, plan: Plan) =>
-  plan === 'fix'
-    ? LOT.valueFixed - REPAIR_TOTAL - total(bid)
-    : PARTS_VALUE - LOT.dismantleCost - total(bid);
-
-/** The highest price that still leaves you the target profit, in bid steps. */
-export const maxFor = (target: number, plan: Plan) => {
-  const room = (plan === 'fix' ? LOT.valueFixed - REPAIR_TOTAL : PARTS_VALUE - LOT.dismantleCost) - target - 259;
-  const raw = Math.max(0, room / 1.09);
-  const step = raw < 10000 ? 100 : 250;
-  return Math.floor(raw / step) * step;
-};

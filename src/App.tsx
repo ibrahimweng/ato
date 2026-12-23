@@ -1,76 +1,84 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
-import { BidBar, BidCard, BidHistory, Notices } from './components/Bid';
+import { BuyBar, Notices } from './components/Bid';
 import { Capture } from './components/Capture';
 import { TopBar, type Mode } from './components/Chrome';
-import { Damage, EngineAndCodes, Estimate, Footer, More, RepairSummary, TitleBlock, Underside } from './components/Details';
-import { Media, type Tab } from './components/Media';
+import { EnginePill, Footer, More, Provenance, Sections, TitleBlock } from './components/Details';
+import { usePins } from './components/Pins';
 import { Result } from './components/Result';
-import type { Finding, PhotoId } from './data/lot';
+import { Ring, slideFor } from './components/Ring';
+import { Ticker } from './components/Ticker';
+import type { Finding } from './data/lot';
 import { placeBid, restart, useAuction } from './lib/auction';
-import { useIsDesktop } from './lib/hooks';
-import type { Plan } from './lib/money';
+
+/** Wide enough for the live bids to sit beside the page. */
+const WIDE = '(min-width: 1280px)';
+function useWide() {
+  return useSyncExternalStore(
+    (f) => { const m = window.matchMedia(WIDE); m.addEventListener('change', f); return () => m.removeEventListener('change', f); },
+    () => window.matchMedia(WIDE).matches,
+  );
+}
 
 export default function App() {
   const phase = useAuction().phase;
-  const desktop = useIsDesktop();
-  const mediaRef = useRef<HTMLDivElement>(null);
+  const wide = useWide();
+  const heroRef = useRef<HTMLElement>(null);
   const [mode, setMode] = useState<Mode>('bidder');
-  const [tab, setTab] = useState<Tab>('photos');
-  const [photo, setPhoto] = useState<PhotoId>('hero');
-  const [pin, setPin] = useState<string | null>(null);
-  const [plan, setPlan] = useState<Plan>('fix');
+  const [index, setIndex] = useState(0);
+  const [showPins, setShowPins] = useState(true);
+  const [heroVisible, setHeroVisible] = useState(true);
   const [resultOpen, setResultOpen] = useState(true);
+  const pins = usePins();
+  const { onPin, onHover } = pins;
 
   useEffect(() => { if (phase !== 'live') setResultOpen(true); }, [phase]);
 
-  const show = useCallback((f: Finding) => {
-    setTab('photos');
-    setPhoto(f.photo);
-    setPin(f.id);
-    mediaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  // Pins and their cards are for looking at the car. Once you scroll down, they get out of the way.
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setHeroVisible(e.intersectionRatio > 0.45), { threshold: [0, 0.45, 1] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [mode]);
+  useEffect(() => { if (!heroVisible) { onPin(null); onHover(null); } }, [heroVisible, onPin, onHover]);
 
-  const openEstimate = useCallback(() => {
-    const el = document.getElementById('estimate') as HTMLDetailsElement | null;
-    if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  }, []);
+  const show = useCallback((f: Finding) => {
+    setShowPins(true);
+    setIndex(slideFor(f.photo));
+    onPin(f.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [onPin]);
 
   const replay = useCallback(() => {
-    setTab('photos'); setPhoto('hero'); setPin(null); setMode('bidder');
+    setIndex(0); onPin(null); setMode('bidder');
     restart();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [onPin]);
 
   return (
     <MotionConfig reducedMotion="user">
-      <TopBar mode={mode} onMode={setMode} onReplay={replay} />
+      <TopBar mode={mode} onReplay={replay} onExitCapture={() => setMode('bidder')} />
       {mode === 'capture' ? (
-        <Capture onView={() => { restart(); setPin(null); setMode('bidder'); setTab('3d'); window.scrollTo({ top: 0 }); }} />
+        <Capture onView={() => { restart(); onPin(null); setMode('bidder'); setIndex(0); window.scrollTo({ top: 0 }); }} />
       ) : (
         <>
           <main className="page">
-            <div className="main-col">
-              <div ref={mediaRef} className="media-anchor">
-                <Media tab={tab} onTab={(t) => { setTab(t); setPin(null); }} photo={photo} onPhoto={(p) => { setPhoto(p); setPin(null); }} pin={pin} onPin={setPin} />
-              </div>
+            <section ref={heroRef} className="hero" aria-label="The car">
+              <EnginePill />
+              <Ring index={index} onIndex={setIndex} api={pins} showPins={showPins} onTogglePins={() => { setShowPins((v) => !v); onPin(null); }} visible={heroVisible} />
+              <Provenance />
+            </section>
+            <div className="content">
               <TitleBlock />
-              <RepairSummary onEstimate={openEstimate} />
-              {!desktop && <section className="card"><BidHistory limit={3} /></section>}
-              <Damage onShow={show} />
-              <section className="card fold-card"><Estimate /></section>
-              <EngineAndCodes />
-              <Underside />
+              <Sections onShow={show} />
               <More />
-              <Footer onReplay={replay} />
+              <Footer onReplay={replay} onCapture={() => { setMode('capture'); window.scrollTo({ top: 0 }); }} />
             </div>
-            {desktop && (
-              <aside className="side-col">
-                <BidCard plan={plan} onPlan={setPlan} />
-              </aside>
-            )}
           </main>
-          {!desktop && <BidBar plan={plan} onPlan={setPlan} />}
+          {wide && <Ticker />}
+          <BuyBar showLatest={!wide} />
           <Notices onRebid={(a) => placeBid(a, 'once')} />
         </>
       )}

@@ -11,6 +11,8 @@ export type Bid = { id: number; by: string; amount: number; at: number; auto?: b
 export type NoticeKind = 'outbid' | 'auto' | 'extended';
 export type Notice = { id: number; kind: NoticeKind; title: string; body: string; rebid?: number; at: number };
 export type Phase = 'live' | 'won' | 'lost';
+/** One line of wallet activity: a hold taken (negative) or given back (positive). */
+export type Entry = { id: number; label: string; sub: string; amount: number; at: number };
 type Stage = 'browse' | 'first' | 'countered' | 'rebid' | 'challenged';
 
 export type State = {
@@ -25,6 +27,8 @@ export type State = {
   /** The last hold we gave back, shown on screen for a moment. */
   released: { amount: number; at: number } | null;
   notices: Notice[];
+  /** Wallet activity from this auction, newest last. */
+  ledger: Entry[];
   /** When a late bid last reset the clock. */
   extendedAt: number;
   watching: number;
@@ -72,6 +76,7 @@ function fresh(): State {
     you: { max: null, held: 0, bids: 0 },
     released: null,
     notices: [],
+    ledger: [],
     extendedAt: 0,
     watching: 31,
     now,
@@ -93,6 +98,10 @@ function set(patch: Partial<State>) {
 
 function notice(n: Omit<Notice, 'id' | 'at'>): Notice {
   return { ...n, id: ++seq, at: Date.now() };
+}
+
+function entry(label: string, amount: number): Entry {
+  return { id: ++seq, label, sub: `Lot ${LOT.number} · ${LOT.title}`, amount, at: Date.now() };
 }
 
 /** A bid in the last 20 seconds resets the clock to 20 seconds, so nobody gets sniped. */
@@ -118,6 +127,7 @@ function rivalBid(who: string, amount: number) {
   let leader = who;
   let you = s.you;
   let released = s.released;
+  let ledger = s.ledger;
   const notices = [...s.notices];
   const name = rival(who).name;
 
@@ -133,13 +143,14 @@ function rivalBid(who: string, amount: number) {
       sfx.auto();
     } else {
       released = { amount: you.held, at: now };
+      ledger = [...ledger, entry('Hold returned', you.held)];
       notices.splice(0, notices.length, ...notices.filter((n) => n.kind !== 'outbid'));
       notices.push(notice({ kind: 'outbid', title: `Outbid at ${usd(amount)}`, body: `${name} went higher. Your ${usd(you.held)} hold is back in your wallet.`, rebid: nextBid(amount) }));
       you = { ...you, held: 0, max: null };
       sfx.outbid();
     }
   }
-  set({ bids, current, leader, you, released, notices });
+  set({ bids, current, leader, you, released, notices, ledger });
   set(softClose(now));
 }
 
@@ -150,17 +161,21 @@ export function placeBid(amount: number, mode: 'once' | 'max') {
   const leading = s.leader === 'you';
   let current = s.current;
   let max: number | null = null;
+  // Someone bid first: refuse, and never bid more than the amount you chose.
+  if (s.phase !== 'live' || amount < nextBid(s.current)) return false;
   if (mode === 'once') {
-    if (amount < nextBid(s.current)) return;
     current = amount;
   } else {
-    if (amount < nextBid(s.current)) return;
     max = amount;
     if (!leading) current = nextBid(s.current);
   }
   const bids = current !== s.current || !leading
     ? [...s.bids, { id: ++seq, by: 'you', amount: current, at: now }]
     : s.bids;
+  const hold = holdFor(max ?? amount);
+  const prevHold = s.you.held;
+  const ledger = hold === prevHold ? s.ledger
+    : [...s.ledger, entry(prevHold ? 'Hold raised' : 'Hold for your bid', -(hold - prevHold))];
   let stage = s.stage;
   let counterAt = s.counterAt;
   if (stage === 'browse') { stage = 'first'; counterAt = now + 4200; }
@@ -169,13 +184,15 @@ export function placeBid(amount: number, mode: 'once' | 'max') {
     current,
     leader: 'you',
     bids,
-    you: { max, held: holdFor(max ?? amount), bids: s.you.bids + 1 },
+    you: { max, held: hold, bids: s.you.bids + 1 },
     notices: s.notices.filter((n) => n.kind !== 'outbid'),
+    ledger,
     stage,
     counterAt,
   });
   set(softClose(now));
   sfx.bid();
+  return true;
 }
 
 export function dismiss(id: number) {
@@ -190,7 +207,8 @@ export function restart() {
 function finish(now: number) {
   const won = state.leader === 'you';
   const released = !won && state.you.held ? { amount: state.you.held, at: now } : state.released;
-  set({ phase: won ? 'won' : 'lost', notices: [], released, now, you: won ? state.you : { ...state.you, held: 0 } });
+  const ledger = !won && state.you.held ? [...state.ledger, entry('Hold returned', state.you.held)] : state.ledger;
+  set({ phase: won ? 'won' : 'lost', notices: [], released, ledger, now, you: won ? state.you : { ...state.you, held: 0 } });
   if (won) sfx.win(); else sfx.lost();
 }
 

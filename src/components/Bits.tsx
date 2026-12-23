@@ -7,10 +7,12 @@ import { SOFT_CLOSE } from '../lib/auction';
 const DIGITS = '0123456789';
 export const spring = { type: 'spring' as const, stiffness: 420, damping: 36, mass: 0.9 };
 export const softSpring = { type: 'spring' as const, stiffness: 260, damping: 30 };
+/** The calm spring for big moves: the ring, the buy bar growing. */
+export const glide = { type: 'spring' as const, stiffness: 170, damping: 26, mass: 1 };
 
-/** A dollar amount whose digits roll like an odometer when it changes. */
-export function Rolling({ value, className }: { value: number; className?: string }) {
-  const text = usd(value);
+/** A number whose digits roll like an odometer when it changes. Dollars unless told otherwise. */
+export function Rolling({ value, className, format = usd }: { value: number; className?: string; format?: (n: number) => string }) {
+  const text = format(value);
   const chars = text.split('');
   return (
     <span className={`rolling ${className ?? ''}`} data-value={text}>
