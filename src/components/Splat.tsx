@@ -1,17 +1,17 @@
 // The 3D view: a Gaussian splat Ato builds from the capture photos.
 // Loaded a moment after the page opens, because three.js and Spark are large.
-// It only draws while it is the card in the middle of the ring.
+// It only draws while it is the slide in the middle of the gallery.
 
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 import { RotateCcw } from 'lucide-react';
-import { FINDINGS, PINS_3D } from '../data/lot';
+import { BMW, PINS_3D } from '../data/bmw';
 import { PinDot, type PinApi } from './Pins';
 
 const START = { az: 140, el: 1.5, dist: 6.8 };
-const IDS = FINDINGS.map((f) => f.id).filter((id) => PINS_3D[id]);
+const IDS = BMW.findings.map((f) => f.id).filter((id) => PINS_3D[id]);
 
 type Props = {
   live: boolean;

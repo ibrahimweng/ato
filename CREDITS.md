@@ -8,7 +8,7 @@ Licensed under Creative Commons Attribution 4.0: https://creativecommons.org/lic
 
 Changes made for this prototype: the scan was leveled and scaled, converted into the Gaussian splat `public/lot/bmw.spz`, and rendered into the 36 frames in `public/lot/spin/`. Those frames are used only as the 3D card's poster while the model loads and in the Capture demo's "building 3D" step, never as photos. The number plate was already unreadable in the scan. These files are shared under the same license.
 
-## The photos
+## Photos of the BMW
 
 "Totaled beamer" 1 to 6 by sblaufuss on Flickr, taken January 11, 2010:
 
@@ -23,6 +23,75 @@ Licensed under Creative Commons Attribution-ShareAlike 2.0: https://creativecomm
 
 They show a similar dark E39 after a real crash and stand in for the capturer's photos of this car. The page labels each one "stand-in photo". Changes made: cropped, resized, and people, a sign and the number plate blurred. The edited photos in `public/lot/photos/` are shared under the same CC BY-SA 2.0 license.
 
+## Photos of the other 11 cars
+
+Every other car uses real photos of a real wreck from Flickr. The auction details around them are made up. Changes made to all of them: cropped and resized, and number plates, people and signs blurred where they showed. Each edited photo is shared under the same license as the original.
+
+**2002 Subaru Impreza WRX** · by msprague · CC BY-SA 2.0
+
+- "2003 Rollover 01": https://www.flickr.com/photos/msprague/21540833/
+- "2003 Rollover 04": https://www.flickr.com/photos/msprague/21541304/
+- "2003 Rollover 06": https://www.flickr.com/photos/msprague/21541555/
+- "2003 Rollover 03": https://www.flickr.com/photos/msprague/21541147/
+- "2003 Rollover 13": https://www.flickr.com/photos/msprague/21542275/
+- "2003 Rollover 26": https://www.flickr.com/photos/msprague/21543394/
+
+**2003 Lexus IS 300** · by LJWhitmire · CC BY-SA 2.0
+
+- "DSC_0245": https://www.flickr.com/photos/twopoos/5386963692/
+- "DSC_0262": https://www.flickr.com/photos/twopoos/5386359653/
+- "DSC_0246": https://www.flickr.com/photos/twopoos/5386358767/
+- "DSC_0283": https://www.flickr.com/photos/twopoos/5386965980/
+- "DSC_0247": https://www.flickr.com/photos/twopoos/5386963908/
+
+**1991 Chevrolet Camaro RS** · by artistmac · CC BY-SA 2.0
+
+- "I-WRECK Camaro Convertible #1": https://www.flickr.com/photos/artistmac/15003180502/
+- "I-WRECK Camaro Convertible #2": https://www.flickr.com/photos/artistmac/14816949088/
+- "I-WRECK Camaro Convertible #6": https://www.flickr.com/photos/artistmac/14817027557/
+- "I-WRECK Camaro Convertible #4": https://www.flickr.com/photos/artistmac/14980560686/
+
+**1989 Chevrolet Corvette** · by TexasDarkHorse · CC BY 2.0
+
+- "1989 Corvette C4 Coupe - Wrecked. Dec 21, 2008.": https://www.flickr.com/photos/utahdarkhorse/3312531292/
+- "1989 Corvette C4 Coupe - Wrecked. Dec 21, 2008.": https://www.flickr.com/photos/utahdarkhorse/3311702483/
+
+**2008 Ford Shelby GT500** · by aresauburn™ · CC BY-SA 2.0
+
+- "Wrecked Shelby Mustang": https://www.flickr.com/photos/aresauburnphotos/2274754661/
+- "Shelby Mustang": https://www.flickr.com/photos/aresauburnphotos/2274732661/
+- "Shelby Mustang": https://www.flickr.com/photos/aresauburnphotos/2275529718/
+
+**1997 Chevrolet K1500 Z71** · by tsuacctnt · CC BY 2.0
+
+- "DSC_0082_01": https://www.flickr.com/photos/cedwardmoran/4950954457/
+- "DSC_0084_01": https://www.flickr.com/photos/cedwardmoran/4951550320/
+- "DSC_0085_01": https://www.flickr.com/photos/cedwardmoran/4951552564/
+- "DSC_0079_01": https://www.flickr.com/photos/cedwardmoran/4950947633/
+- "DSC_0092_01": https://www.flickr.com/photos/cedwardmoran/4950975065/
+
+**2019 Tesla Model 3** · by fourbyfourblazer · CC BY 2.0
+
+- "Tesla accident": https://www.flickr.com/photos/chrisyarzab/50880568461/
+
+**2009 Audi A8 L** · by Ivan Radic · CC BY 2.0
+
+- "Wrecked Audi car": https://www.flickr.com/photos/26344495@N05/32420828307/
+
+**2009 MINI Cooper S** · by KE4SFQ · CC BY 2.0
+
+- "MINI Wrecked": https://www.flickr.com/photos/kevcyn/6772041437/
+
+**2004 Honda Accord EX** · by mliu92 · CC BY-SA 2.0
+
+- "Unknown Grief 5082": https://www.flickr.com/photos/mliu92/4035629821/
+
+**2010 Toyota Yaris** · by AndWat · CC BY-SA 2.0
+
+- "Yaris After Crash": https://www.flickr.com/photos/andwat/4445378017/
+
+Licenses: CC BY 2.0 https://creativecommons.org/licenses/by/2.0/ and CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0/
+
 ## Engine sound
 
 "Car, BMW M6, Start, Idle, Accelerate" by Kinoton on Freesound: https://freesound.org/people/Kinoton/sounds/478597/
@@ -31,7 +100,7 @@ Licensed CC0 (public domain). Trimmed to the start and idle, and made quieter. I
 
 ## Made up
 
-The listing details (lot number, history, damage notes, estimate, scanner codes, underside check, prices, bidders, wallet history) are made up for the demo.
+Every listing detail (lot numbers, yards, history, damage notes, estimates, scanner codes, underside checks, prices, bidders, wallet history) is made up for the demo. The cars in the photos are real wrecks, but none of them is for sale.
 
 ## Fonts
 

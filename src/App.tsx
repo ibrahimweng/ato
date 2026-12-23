@@ -1,89 +1,59 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AnimatePresence, MotionConfig } from 'motion/react';
-import { BuyBar, Notices } from './components/Bid';
+import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { Notices } from './components/Bid';
+import { EASE } from './components/Bits';
 import { Capture } from './components/Capture';
-import { TopBar, type Mode } from './components/Chrome';
-import { EnginePill, Footer, More, Provenance, Sections, TitleBlock } from './components/Details';
-import { usePins } from './components/Pins';
+import { TopBar } from './components/Chrome';
 import { Result } from './components/Result';
-import { Ring, slideFor } from './components/Ring';
-import { Ticker } from './components/Ticker';
-import type { Finding } from './data/lot';
-import { placeBid, restart, useAuction } from './lib/auction';
-
-/** Wide enough for the live bids to sit beside the page. */
-const WIDE = '(min-width: 1280px)';
-function useWide() {
-  return useSyncExternalStore(
-    (f) => { const m = window.matchMedia(WIDE); m.addEventListener('change', f); return () => m.removeEventListener('change', f); },
-    () => window.matchMedia(WIDE).matches,
-  );
-}
+import { lotBySlug } from './data/lots';
+import { lotName } from './data/types';
+import { closeResult, restart, useAuction } from './lib/auction';
+import { setPrefs } from './lib/prefs';
+import { navigate, useRoute } from './lib/router';
+import { ListPage } from './pages/ListPage';
+import { LotPage } from './pages/LotPage';
 
 export default function App() {
-  const phase = useAuction().phase;
-  const wide = useWide();
-  const heroRef = useRef<HTMLElement>(null);
-  const [mode, setMode] = useState<Mode>('bidder');
-  const [index, setIndex] = useState(0);
-  const [showPins, setShowPins] = useState(true);
-  const [heroVisible, setHeroVisible] = useState(true);
-  const [resultOpen, setResultOpen] = useState(true);
-  const pins = usePins();
-  const { onPin, onHover } = pins;
+  const route = useRoute();
+  const results = useAuction().results;
+  const lot = route.name === 'lot' ? lotBySlug(route.slug) : undefined;
+  const [run, setRun] = useState(0);
 
-  useEffect(() => { if (phase !== 'live') setResultOpen(true); }, [phase]);
-
-  // Pins and their cards are for looking at the car. Once you scroll down, they get out of the way.
   useEffect(() => {
-    const el = heroRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => setHeroVisible(e.intersectionRatio > 0.45), { threshold: [0, 0.45, 1] });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [mode]);
-  useEffect(() => { if (!heroVisible) { onPin(null); onHover(null); } }, [heroVisible, onPin, onHover]);
-
-  const show = useCallback((f: Finding) => {
-    setShowPins(true);
-    setIndex(slideFor(f.photo));
-    onPin(f.id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [onPin]);
+    document.title = lot ? `${lotName(lot)} · Ato` : route.name === 'capture' ? 'Capture · Ato' : 'Ato · Cars worth fixing';
+  }, [lot, route.name]);
+  // An old or mistyped car link goes to the list.
+  useEffect(() => { if (route.name === 'lot' && !lot) navigate('/'); }, [route, lot]);
 
   const replay = useCallback(() => {
-    setIndex(0); onPin(null); setMode('bidder');
     restart();
+    setRun((n) => n + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [onPin]);
+  }, []);
+
+  const key = route.name === 'lot' ? `lot-${route.slug}-${run}` : `${route.name}-${run}`;
+  const result = results[0];
 
   return (
-    <MotionConfig reducedMotion="user">
-      <TopBar mode={mode} onReplay={replay} onExitCapture={() => setMode('bidder')} />
-      {mode === 'capture' ? (
-        <Capture onView={() => { restart(); onPin(null); setMode('bidder'); setIndex(0); window.scrollTo({ top: 0 }); }} />
-      ) : (
-        <>
-          <main className="page">
-            <section ref={heroRef} className="hero" aria-label="The car">
-              <EnginePill />
-              <Ring index={index} onIndex={setIndex} api={pins} showPins={showPins} onTogglePins={() => { setShowPins((v) => !v); onPin(null); }} visible={heroVisible} />
-              <Provenance />
-            </section>
-            <div className="content">
-              <TitleBlock />
-              <Sections onShow={show} />
-              <More />
-              <Footer onReplay={replay} onCapture={() => { setMode('capture'); window.scrollTo({ top: 0 }); }} />
-            </div>
-          </main>
-          {wide && <Ticker />}
-          <BuyBar showLatest={!wide} />
-          <Notices onRebid={(a) => placeBid(a, 'once')} />
-        </>
-      )}
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.4, ease: EASE }}>
+      <TopBar onReplay={replay} onWatching={() => { setPrefs({ tab: 'watching' }); navigate('/'); }} />
+      {/* Each page fades in where the last one was; the card's photo flies over the top. */}
+      <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.36, ease: EASE }}>
+        {route.name === 'list' && <ListPage />}
+        {route.name === 'lot' && lot && <LotPage lot={lot} onReplay={replay} />}
+        {route.name === 'capture' && <Capture onView={() => { restart(); setRun((n) => n + 1); navigate('/lot/bmw-m5-2003'); }} />}
+      </motion.div>
+      {route.name !== 'capture' && <Notices />}
       <AnimatePresence>
-        {phase !== 'live' && resultOpen && mode === 'bidder' && <Result key="result" onReplay={replay} onClose={() => setResultOpen(false)} />}
+        {result && route.name !== 'capture' && (
+          <Result
+            key={result}
+            slug={result}
+            onReplay={() => { closeResult(result); replay(); }}
+            onClose={() => closeResult(result)}
+            onBrowse={() => { closeResult(result); navigate('/'); }}
+          />
+        )}
       </AnimatePresence>
     </MotionConfig>
   );

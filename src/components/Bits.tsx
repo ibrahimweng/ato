@@ -1,14 +1,20 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { rival } from '../data/lot';
-import { clock } from '../lib/hooks';
+import { rival } from '../data/people';
 import { usd } from '../lib/money';
-import { SOFT_CLOSE } from '../lib/auction';
+import { SOFT_CLOSE, type Standing } from '../lib/auction';
 
 const DIGITS = '0123456789';
-export const spring = { type: 'spring' as const, stiffness: 420, damping: 36, mass: 0.9 };
-export const softSpring = { type: 'spring' as const, stiffness: 260, damping: 30 };
-/** The calm spring for big moves: the ring, the buy bar growing. */
-export const glide = { type: 'spring' as const, stiffness: 170, damping: 26, mass: 1 };
+
+// Motion: every move eases in and out. No springs, no bounce.
+type Bezier = [number, number, number, number];
+export const EASE: Bezier = [0.65, 0, 0.35, 1];
+export const EASE_OUT: Bezier = [0.22, 1, 0.36, 1];
+/** Small things: buttons, labels, chips. */
+export const spring = { duration: 0.32, ease: EASE };
+/** Cards and pop-overs. */
+export const softSpring = { duration: 0.42, ease: EASE };
+/** Big moves: the gallery, the bid panel growing. */
+export const glide = { duration: 0.56, ease: EASE };
 
 /** A number whose digits roll like an odometer when it changes. Dollars unless told otherwise. */
 export function Rolling({ value, className, format = usd }: { value: number; className?: string; format?: (n: number) => string }) {
@@ -22,7 +28,7 @@ export function Rolling({ value, className, format = usd }: { value: number; cla
         if (!DIGITS.includes(c)) return <span key={`s${key}`} className="rolling-sym" aria-hidden>{c}</span>;
         return (
           <span key={`d${key}`} className="rolling-col" aria-hidden>
-            <motion.span className="rolling-track" initial={false} animate={{ y: `${-Number(c) * 10}%` }} transition={{ type: 'spring', stiffness: 220, damping: 28 }}>
+            <motion.span className="rolling-track" initial={false} animate={{ y: `${-Number(c) * 10}%` }} transition={{ duration: 0.6, ease: EASE }}>
               {DIGITS.split('').map((d) => <span key={d}>{d}</span>)}
             </motion.span>
           </span>
@@ -32,26 +38,36 @@ export function Rolling({ value, className, format = usd }: { value: number; cla
   );
 }
 
+/** Time left, short: 0:42, 14:05, 2h 43m, 1d 3h. */
+export function timeLeft(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`;
+  if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** How urgent the clock is, for color. */
+export const urgency = (ms: number) => (ms <= 10_000 ? 'going' : ms <= SOFT_CLOSE ? 'final' : ms <= 3_600_000 ? 'soon' : 'calm');
+
 /** Time left. Calm until the last 20 seconds, then it says "Going once". */
-export function Countdown({ endAt, now, extendedAt }: { endAt: number; now: number; extendedAt: number }) {
-  const left = Math.max(0, endAt - now);
+export function Countdown({ endAt, now, extendedAt, closed }: { endAt: number; now: number; extendedAt: number; closed?: boolean }) {
+  const left = closed ? 0 : Math.max(0, endAt - now);
   const final = left <= SOFT_CLOSE;
-  const label = left <= 0 ? 'Sold' : left <= 5000 ? 'Going twice' : left <= 10000 ? 'Going once' : final ? 'Final seconds' : 'Ends in';
-  const frac = final ? left / SOFT_CLOSE : Math.min(1, left / 90_000);
+  const label = left <= 0 ? 'Closed' : left <= 5000 ? 'Going twice' : left <= 10000 ? 'Going once' : final ? 'Final seconds' : 'Ends in';
+  const short = left < 15 * 60_000;
+  const frac = final ? left / SOFT_CLOSE : Math.min(1, left / (15 * 60_000));
   const flash = now - extendedAt < 1800;
   return (
     <div className={`countdown ${final ? 'final' : ''} ${left <= 10000 ? 'going' : ''}`}>
       <span className="countdown-label">{label}</span>
-      <span className="countdown-time" aria-live="off">{clock(left)}</span>
-      <span className="countdown-bar" aria-hidden><motion.span initial={false} animate={{ scaleX: frac }} transition={{ duration: 0.25, ease: 'linear' }} /></span>
+      <span className="countdown-time" aria-live="off">{timeLeft(left)}</span>
+      {short && <span className="countdown-bar" aria-hidden><motion.span initial={false} animate={{ scaleX: frac }} transition={{ duration: 0.3, ease: 'linear' }} /></span>}
       <AnimatePresence>
-        {flash && <motion.span className="countdown-flash" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>+20s</motion.span>}
+        {flash && <motion.span className="countdown-flash" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>+20s</motion.span>}
       </AnimatePresence>
     </div>
   );
 }
-
-export type Standing = 'none' | 'winning' | 'outbid';
 
 /** One quiet line that says where you stand. */
 export function StandingLine({ standing, bids }: { standing: Standing; bids: number }) {
@@ -69,8 +85,7 @@ export function StandingLine({ standing, bids }: { standing: Standing; bids: num
 
 export function Avatar({ by, size = 28 }: { by: string; size?: number }) {
   if (by === 'you') return <span className="avatar avatar-you" style={{ width: size, height: size }} aria-hidden>You</span>;
-  const r = rival(by);
-  const initials = r.name.replace('Bidder ', '').slice(-2);
+  const initials = rival(by).name.slice(-2);
   return <span className="avatar" style={{ width: size, height: size }} aria-hidden>{initials}</span>;
 }
 

@@ -1,23 +1,35 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
-const DESKTOP = '(min-width: 980px)';
-
-export function useIsDesktop() {
+function useMedia(q: string) {
   return useSyncExternalStore(
-    (f) => { const m = window.matchMedia(DESKTOP); m.addEventListener('change', f); return () => m.removeEventListener('change', f); },
-    () => window.matchMedia(DESKTOP).matches,
+    (f) => { const m = window.matchMedia(q); m.addEventListener('change', f); return () => m.removeEventListener('change', f); },
+    () => window.matchMedia(q).matches,
   );
 }
 
-export const clock = (ms: number) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
+/** Two columns on the car page: the bid panel sits beside the photos. */
+export const useWide = () => useMedia('(min-width: 1100px)');
+export const usePhone = () => useMedia('(max-width: 760px)');
+export const useHover = () => useMedia('(hover: hover) and (pointer: fine)');
+
+/** The size of an element, kept up to date. */
+export function useSize(el: HTMLElement | null) {
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return size;
+}
 
 export const ago = (at: number, now: number) => {
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 5) return 'now';
-  if (s < 60) return `${s}s ago`;
-  const m = Math.round(s / 60);
-  return m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`;
+  const s = Math.max(0, Math.floor((now - at) / 1000));
+  if (s < 3) return 'now';
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 };

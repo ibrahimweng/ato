@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Camera, Check, Cpu, MapPin, Mic, Pause, Play, ScanLine, Upload } from 'lucide-react';
-import { CODES, ENGINE_PEAKS, FINDINGS, LOT, PHOTOS, SPIN, photoSrc, spinSrc } from '../data/lot';
+import { BMW, ENGINE_PEAKS, SPIN, spinSrc } from '../data/bmw';
+import { lotName, photoUrl } from '../data/types';
+
+const LOT = BMW;
+const PHOTOS = BMW.photos;
+const FINDINGS = BMW.findings;
+const CODES = BMW.codes;
+const photoSrc = (id: string, small = false) => photoUrl(PHOTOS.find((p) => p.id === id) ?? PHOTOS[0], small ? 's' : 'm');
 import { sfx } from '../lib/sound';
 import { SeverityDot, spring } from './Bits';
 
@@ -38,8 +45,8 @@ function Job({ onStart }: { onStart: () => void }) {
   return (
     <motion.div className="cap-card card" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
       <span className="eyebrow">Today · Job 3 of 7</span>
-      <h1>{LOT.title}</h1>
-      <p className="cap-where"><MapPin size={14} /> {LOT.yard} yard · Row F, bay 12 · Lot {LOT.number}</p>
+      <h1>{lotName(LOT)}</h1>
+      <p className="cap-where"><MapPin size={14} /> {LOT.city}, {LOT.state} yard · Row F, bay 12 · Lot {LOT.number}</p>
       <img className="cap-job-img" src={photoSrc('rear34')} alt="" />
       <ul className="cap-list">
         {list.map(([a, b], i) => <li key={a}><span className="cap-num">{i + 1}</span><span><strong>{a}</strong><small>{b}</small></span></li>)}

@@ -1,20 +1,29 @@
-// Bidding: one slim bar stuck to the bottom of the screen with the price, the clock and
-// the button side by side. "Place a bid" grows the bar into the editor, in place.
+// Bidding. On a laptop: a calm panel that stays beside the photos, and grows into the
+// bid editor in place. On a phone: a slim bar stuck to the bottom that does the same.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, ChevronDown, Minus, Plus, X } from 'lucide-react';
-import { WALLET } from '../data/lot';
-import { dismiss, getAuction, placeBid, useAuction, type Notice } from '../lib/auction';
+import { Check, ChevronDown, Minus, Plus, ShieldCheck, X } from 'lucide-react';
+import { lotBySlug } from '../data/lots';
+import { lotName, type Lot } from '../data/types';
+import { available, dismiss, getAuction, placeBid, standingOf, useAuction, useLive, useNow, type Notice, type PlaceResult } from '../lib/auction';
 import { buyingPower, fees, holdFor, increment, nextBid, total, usd } from '../lib/money';
+import { navigate, useRoute } from '../lib/router';
 import { sfx } from '../lib/sound';
-import { Countdown, Rolling, StandingLine, glide, spring, type Standing } from './Bits';
-import { LatestBid } from './Ticker';
+import { Countdown, Rolling, StandingLine, glide, softSpring, spring } from './Bits';
+import { LatestBid, LiveBids } from './Ticker';
 
-function useStanding(): Standing {
-  const s = useAuction();
-  return s.leader === 'you' ? 'winning' : s.you.bids > 0 ? 'outbid' : 'none';
+/* ---------- "open the editor for this car": from alerts, anywhere ---------- */
+
+type Intent = { slug: string; amount: number; n: number } | null;
+let intent: Intent = null;
+const intentSubs = new Set<() => void>();
+export function openBid(slug: string, amount: number) {
+  intent = { slug, amount, n: (intent?.n ?? 0) + 1 };
+  intentSubs.forEach((f) => f());
 }
+const useIntent = () => useSyncExternalStore((f) => { intentSubs.add(f); return () => { intentSubs.delete(f); }; }, () => intent);
+const clearIntent = () => { intent = null; };
 
 /* ---------- hold to confirm ---------- */
 
@@ -61,20 +70,22 @@ export function HoldButton({ label, onDone, disabled, ms = 650 }: { label: strin
   );
 }
 
-/* ---------- the editor the bar grows into ---------- */
+/* ---------- the editor ---------- */
 
-type EditorProps = { initial: { amount: number; mode: 'once' | 'max' }; onPlaced: () => void };
+type Draft = { amount: number; mode: 'once' | 'max' };
 
-function BidEditor({ initial, onPlaced }: EditorProps) {
+function BidEditor({ slug, initial, onPlaced }: { slug: string; initial: Draft; onPlaced: () => void }) {
+  const l = useLive(slug);
   const s = useAuction();
-  const leading = s.leader === 'you';
-  const min = nextBid(s.current);
+  const leading = l.leader === 'you';
+  const min = nextBid(l.current);
   const [mode, setMode] = useState<'once' | 'max'>(initial.mode);
   const [amount, setAmount] = useState(Math.max(min, initial.amount));
   const [moved, setMoved] = useState(false);
   const [showFees, setShowFees] = useState(false);
-  const [missed, setMissed] = useState<number | null>(null);
-  const power = buyingPower(WALLET);
+  const [problem, setProblem] = useState<null | { kind: PlaceResult; at: number }>(null);
+  // What you could bid with your wallet, counting what is already held on this car.
+  const power = buyingPower(available(s) + l.you.held);
 
   // If someone bids while you're choosing, keep your amount valid and say so.
   useEffect(() => {
@@ -86,13 +97,13 @@ function BidEditor({ initial, onPlaced }: EditorProps) {
   const quick = [{ l: `Next ${usd(min)}`, v: min }, { l: '+$500', v: amount + 500 }, { l: '+$1,000', v: amount + 1000 }];
 
   return (
-    <motion.div className="editor" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { ...spring, delay: 0.06 } }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+    <motion.div className="editor" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { ...softSpring, delay: 0.12 } }} exit={{ opacity: 0, transition: { duration: 0.14 } }}>
       <div className="stepper">
         <button type="button" className="step-btn" onClick={() => { sfx.tap(); setAmount((a) => Math.max(min, a - increment(a - 1))); }} disabled={amount <= min} aria-label={`Lower by ${usd(step)}`}><Minus size={18} /></button>
         <div className="step-value">
           <span className="eyebrow">{mode === 'max' ? 'Your max' : 'Your bid'}</span>
           <Rolling value={amount} className="amount-lg" />
-          <AnimatePresence>{moved && <motion.span className="step-note" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>Price moved, updated</motion.span>}</AnimatePresence>
+          <AnimatePresence>{moved && <motion.span className="step-note" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={spring}>Price moved, updated</motion.span>}</AnimatePresence>
         </div>
         <button type="button" className="step-btn" onClick={() => { sfx.tap(); setAmount((a) => a + increment(a)); }} aria-label={`Raise by ${usd(step)}`}><Plus size={18} /></button>
       </div>
@@ -106,7 +117,7 @@ function BidEditor({ initial, onPlaced }: EditorProps) {
       <div className="seg" role="radiogroup" aria-label="Bid type">
         {(['once', 'max'] as const).map((m) => (
           <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => { sfx.tap(); setMode(m); }}>
-            {mode === m && <motion.span layoutId="bid-mode-pill" className="seg-pill" transition={spring} />}
+            {mode === m && <motion.span layoutId={`bid-mode-${slug}`} className="seg-pill" transition={spring} />}
             <span>{m === 'once' ? 'Bid this amount' : 'Set a max'}</span>
           </button>
         ))}
@@ -116,11 +127,11 @@ function BidEditor({ initial, onPlaced }: EditorProps) {
       <div className="editor-lines">
         <button type="button" className="line line-btn" onClick={() => setShowFees((v) => !v)} aria-expanded={showFees}>
           <span>You pay, with fees</span>
-          <strong>{usd(total(amount))} <ChevronDown size={14} className={showFees ? 'flip' : ''} /></strong>
+          <strong>{usd(total(amount))} <ChevronDown size={14} className={`chev ${showFees ? 'flip' : ''}`} /></strong>
         </button>
         <AnimatePresence initial={false}>
           {showFees && (
-            <motion.ul className="fee-list" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring}>
+            <motion.ul className="fee-list" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={softSpring}>
               {fees(amount).map((f) => <li key={f.label}><span>{f.label}<small>{f.hint}</small></span><span>{usd(f.amount)}</span></li>)}
             </motion.ul>
           )}
@@ -132,101 +143,184 @@ function BidEditor({ initial, onPlaced }: EditorProps) {
       </div>
 
       {over
-        ? <p className="hint bad">That’s more than you can bid with your wallet ({usd(power)}). Add money to go higher.</p>
+        ? <p className="hint bad">That’s more than your wallet covers ({usd(power)}). Add money to go higher.</p>
         : <>
           <AnimatePresence>
-            {missed !== null && (
-              <motion.p className="hint missed" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
-                Someone bid {usd(missed)} first. Nothing was placed. Hold again to bid {usd(amount)}.
+            {problem && (
+              <motion.p key={problem.at} className="hint missed" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={softSpring}>
+                {problem.kind === 'late' ? `Someone bid ${usd(getAuction().lots[slug].current)} first. Nothing was placed. Hold again to bid ${usd(amount)}.`
+                  : problem.kind === 'funds' ? 'Your wallet is holding money for other bids. Lower this bid or add money.'
+                    : 'This auction has closed.'}
               </motion.p>
             )}
           </AnimatePresence>
           <HoldButton label={mode === 'max' ? `Hold to set max ${usd(amount)}` : `Hold to bid ${usd(amount)}`} onDone={() => {
-            if (placeBid(amount, mode)) onPlaced();
-            else { setMissed(getAuction().current); sfx.outbid(); }
+            const r = placeBid(slug, amount, mode);
+            if (r === 'ok') onPlaced();
+            else { setProblem({ kind: r, at: Date.now() }); sfx.outbid(); }
           }} />
         </>}
     </motion.div>
   );
 }
 
-/* ---------- the bar ---------- */
-
-export function BuyBar({ showLatest }: { showLatest: boolean }) {
-  const s = useAuction();
-  const standing = useStanding();
-  const [editor, setEditor] = useState<null | { amount: number; mode: 'once' | 'max' }>(null);
+/** Shared state for the panel and the bar: is the editor open, did a bid just go in. */
+function useBidding(lot: Lot) {
+  const l = useLive(lot.slug);
+  const standing = standingOf(l);
+  const [editor, setEditor] = useState<Draft | null>(null);
   const [placed, setPlaced] = useState(false);
-  const live = s.phase === 'live';
-  const open = () => { sfx.tap(); setEditor({ amount: nextBid(s.current), mode: s.leader === 'you' ? 'max' : 'once' }); };
+  const live = l.phase === 'live';
+  const want = useIntent();
+  const open = (amount = nextBid(l.current)) => { sfx.tap(); setEditor({ amount, mode: l.leader === 'you' ? 'max' : 'once' }); };
   const close = () => { sfx.tap(); setEditor(null); };
+  const done = () => { setEditor(null); setPlaced(true); setTimeout(() => setPlaced(false), 1600); };
 
   useEffect(() => { if (!live) setEditor(null); }, [live]);
+  useEffect(() => {
+    if (want && want.slug === lot.slug && live) { setEditor({ amount: want.amount, mode: 'once' }); clearIntent(); }
+  }, [want, lot.slug, live]);
   useEffect(() => {
     if (!editor) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setEditor(null); };
     window.addEventListener('keydown', k);
-    document.documentElement.classList.add('bar-open');
-    return () => { window.removeEventListener('keydown', k); document.documentElement.classList.remove('bar-open'); };
+    return () => window.removeEventListener('keydown', k);
   }, [editor]);
 
   const cta = placed ? 'done' : standing;
-  const ctaLabel = placed ? <><Check size={18} /> Bid placed</> : standing === 'winning' ? 'Raise my max' : standing === 'outbid' ? `Bid ${usd(nextBid(s.current))}` : 'Place a bid';
+  const ctaLabel = placed ? <><Check size={18} /> Bid placed</> : standing === 'winning' ? 'Raise my max' : standing === 'outbid' ? `Bid ${usd(nextBid(l.current))}` : 'Place a bid';
+  const closedLabel = l.phase === 'won' ? 'You won this car' : 'Auction closed';
+  return { l, standing, editor, open, close, done, placed, live, cta, ctaLabel, closedLabel };
+}
+
+function Cta({ b, className }: { b: ReturnType<typeof useBidding>; className: string }) {
+  return (
+    <motion.button type="button" className={`btn btn-primary btn-lg ${className} ${b.placed ? 'is-done' : ''}`} onClick={() => b.open()} whileTap={{ scale: 0.98 }} disabled={!b.live}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span key={b.live ? b.cta : 'closed'} className="btn-label" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={spring}>
+          {b.live ? b.ctaLabel : b.closedLabel}
+        </motion.span>
+      </AnimatePresence>
+    </motion.button>
+  );
+}
+
+/* ---------- laptop: the panel beside the photos ---------- */
+
+export function BidPanel({ lot, onAll }: { lot: Lot; onAll: () => void }) {
+  const b = useBidding(lot);
+  const now = useNow();
+  const { l } = b;
+  return (
+    <aside className="panel" aria-label="Bid on this car">
+      <motion.div layout className={`panel-card is-${b.standing}`} transition={glide} style={{ borderRadius: 24 }}>
+        <motion.div layout="position" transition={glide}>
+          <span className="kicker">Lot {lot.number} · {lot.city}, {lot.state}</span>
+          <h1 className="panel-title">{lotName(lot)}</h1>
+          <p className="panel-trim">{lot.trim}</p>
+        </motion.div>
+        <motion.div layout="position" transition={glide} className="panel-price">
+          <div>
+            <StandingLine standing={b.standing} bids={l.you.bids} />
+            <Rolling value={l.current} className="amount-xl" />
+            <span className="bar-sub">{l.phase === 'live' ? 'Current bid' : l.phase === 'won' ? 'Your winning bid' : 'Sold'} · {l.bids.length} bids{l.you.max && l.leader === 'you' ? ` · your max ${usd(l.you.max)}` : ''}</span>
+          </div>
+          <Countdown endAt={l.endAt} now={now} extendedAt={l.extendedAt} closed={l.phase !== 'live'} />
+        </motion.div>
+        <AnimatePresence mode="popLayout" initial={false}>
+          {b.editor ? (
+            <motion.div key="ed" layout="position" transition={glide}>
+              <div className="panel-ed-head">
+                <span className="eyebrow">Next bid at least {usd(nextBid(l.current))}</span>
+                <button type="button" className="icon-btn ghost" onClick={b.close} aria-label="Close"><X size={16} /></button>
+              </div>
+              <BidEditor slug={lot.slug} initial={b.editor} onPlaced={b.done} />
+            </motion.div>
+          ) : (
+            <motion.div key="cta" layout="position" transition={glide} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
+              <Cta b={b} className="panel-cta" />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <motion.p layout="position" transition={glide} className="panel-trust"><ShieldCheck size={14} aria-hidden /> Verified capture. Ato holds 10% of your bid and gives it back the moment you’re outbid.</motion.p>
+      </motion.div>
+      <motion.div layout="position" transition={glide} className="panel-card panel-live" style={{ borderRadius: 24 }}>
+        <LiveBids slug={lot.slug} onAll={onAll} />
+      </motion.div>
+    </aside>
+  );
+}
+
+/* ---------- phone: the bar at the bottom ---------- */
+
+export function BuyBar({ lot, onAll }: { lot: Lot; onAll: () => void }) {
+  const b = useBidding(lot);
+  const now = useNow();
+  const { l } = b;
+  useEffect(() => {
+    if (!b.editor) return;
+    document.documentElement.classList.add('bar-open');
+    return () => document.documentElement.classList.remove('bar-open');
+  }, [b.editor]);
 
   return (
     <>
       <AnimatePresence>
-        {editor && <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} />}
+        {b.editor && <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={softSpring} onClick={b.close} />}
       </AnimatePresence>
-      <motion.div layout className={`buy-bar is-${standing} ${editor ? 'is-open' : ''}`} transition={glide} style={{ borderRadius: 24 }} role="region" aria-label="Bid on this car">
+      <motion.div layout className={`buy-bar is-${b.standing} ${b.editor ? 'is-open' : ''}`} transition={glide} style={{ borderRadius: 24 }} role="region" aria-label="Bid on this car">
         <motion.div layout="position" transition={glide} className="bar-main">
           <div className="bar-price">
-            <StandingLine standing={standing} bids={s.you.bids} />
+            <StandingLine standing={b.standing} bids={l.you.bids} />
             <div className="bar-price-row">
-              <Rolling value={s.current} className="amount-md" />
-              <span className="bar-sub">{s.bids.length} bids{s.you.max && s.leader === 'you' ? ` · your max ${usd(s.you.max)}` : ''}</span>
+              <Rolling value={l.current} className="amount-md" />
+              <span className="bar-sub">{l.bids.length} bids</span>
             </div>
-            {showLatest && !editor && <LatestBid />}
           </div>
-          <Countdown endAt={s.endAt} now={s.now} extendedAt={s.extendedAt} />
-          {editor ? (
-            <button type="button" className="icon-btn bar-close" onClick={close} aria-label="Close"><X size={17} /></button>
-          ) : (
-            <motion.button type="button" className={`btn btn-primary btn-lg bar-cta ${placed ? 'is-done' : ''}`} onClick={open} whileTap={{ scale: 0.97 }} disabled={!live}>
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.span key={cta} className="btn-label" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={spring}>
-                  {live ? ctaLabel : 'Auction closed'}
-                </motion.span>
-              </AnimatePresence>
-            </motion.button>
-          )}
+          <Countdown endAt={l.endAt} now={now} extendedAt={l.extendedAt} closed={l.phase !== 'live'} />
+          {b.editor
+            ? <button type="button" className="icon-btn bar-close" onClick={b.close} aria-label="Close"><X size={17} /></button>
+            : <Cta b={b} className="bar-cta" />}
         </motion.div>
+        {!b.editor && <LatestBid slug={lot.slug} onAll={onAll} />}
         <AnimatePresence mode="popLayout" initial={false}>
-          {editor && <BidEditor key="editor" initial={editor} onPlaced={() => { setEditor(null); setPlaced(true); setTimeout(() => setPlaced(false), 1600); }} />}
+          {b.editor && <BidEditor key="editor" slug={lot.slug} initial={b.editor} onPlaced={b.done} />}
         </AnimatePresence>
       </motion.div>
     </>
   );
 }
 
-/* ---------- notices: outbid, auto-bid, clock reset ---------- */
+/* ---------- alerts: outbid, auto-bid, clock reset ---------- */
 
-export function Notices({ onRebid }: { onRebid: (amount: number) => void }) {
+export function Notices() {
   const s = useAuction();
+  const route = useRoute();
+  const here = route.name === 'lot' ? route.slug : null;
   return (
     <div className="notices" aria-live="assertive">
       <AnimatePresence initial={false}>
-        {s.notices.map((n: Notice) => (
-          <motion.div key={n.id} layout className={`notice notice-${n.kind}`} initial={{ opacity: 0, y: -16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10, scale: 0.98 }} transition={spring}>
-            <span className={`notice-mark mark-${n.kind}`} aria-hidden />
-            <div className="notice-text"><strong>{n.title}</strong><span>{n.body}</span></div>
-            {n.rebid && s.phase === 'live' ? (
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => { onRebid(Math.max(n.rebid!, nextBid(s.current))); dismiss(n.id); }}>Bid {usd(Math.max(n.rebid, nextBid(s.current)))}</button>
-            ) : (
-              <button type="button" className="icon-btn ghost" onClick={() => dismiss(n.id)} aria-label="Dismiss"><X size={15} /></button>
-            )}
-          </motion.div>
-        ))}
+        {s.notices.map((n: Notice) => {
+          const lot = lotBySlug(n.slug)!;
+          const l = s.lots[n.slug];
+          const rebid = n.rebid ? Math.max(n.rebid, nextBid(l.current)) : 0;
+          return (
+            <motion.div key={n.id} layout className={`notice notice-${n.kind}`} initial={{ opacity: 0, y: -14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={softSpring}>
+              <span className={`notice-mark mark-${n.kind}`} aria-hidden />
+              <div className="notice-text">
+                <strong>{n.title}</strong>
+                <span>{n.body}</span>
+              </div>
+              {rebid && l.phase === 'live' ? (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => { dismiss(n.id); if (here !== n.slug) navigate(`/lot/${n.slug}`); setTimeout(() => openBid(n.slug, rebid), here === n.slug ? 0 : 450); }}>Bid {usd(rebid)}</button>
+              ) : here !== n.slug ? (
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => { dismiss(n.id); navigate(`/lot/${n.slug}`); }}>View {lot.make}</button>
+              ) : (
+                <button type="button" className="icon-btn ghost" onClick={() => dismiss(n.id)} aria-label="Dismiss"><X size={15} /></button>
+              )}
+            </motion.div>
+          );
+        })}
       </AnimatePresence>
     </div>
   );
