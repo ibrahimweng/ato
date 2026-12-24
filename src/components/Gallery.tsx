@@ -4,7 +4,7 @@
 
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, animate, motion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Minus, Play, Plus, X } from 'lucide-react';
 import { photoUrl, type Finding, type Lot, type Photo, type PhotoGroup } from '../data/types';
 import { land } from '../lib/flight';
@@ -78,7 +78,7 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
   const railRef = useRef<HTMLDivElement>(null);
   const [flight, setFlight] = useState(() => land(lot.slug));
   const [landed, setLanded] = useState(false);
-  const [target, setTarget] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const flyRef = useRef<HTMLImageElement>(null);
 
   const go = useCallback((i: number) => {
     const n = Math.max(0, Math.min(slides.length - 1, i));
@@ -98,11 +98,48 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
   }, [index]);
 
   // The card's photo, from the list of cars, flies to the first photo, then hands over.
+  // It runs on a fixed clock and reads the photo's real place every frame, so whatever settles
+  // underneath (the scroll to the top, fonts, the layout) it never stalls, jumps or overshoots.
+  const ready = w > 0;
   useLayoutEffect(() => {
-    if (!flight || !centerRef.current || !w) return;
-    const r = centerRef.current.getBoundingClientRect();
-    setTarget({ left: r.left, top: r.top, width: r.width, height: r.height });
-  }, [flight, w]);
+    const img = flyRef.current;
+    if (!flight || !ready || !img) return;
+    const from = flight.rect;
+    let raf = 0;
+    let stopped = false;
+    const place = (p: number) => {
+      const r = centerRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const mix = (x: number, y: number) => x + (y - x) * p;
+      img.style.left = `${mix(from.left, r.left)}px`;
+      img.style.top = `${mix(from.top, r.top)}px`;
+      img.style.width = `${mix(from.width, r.width)}px`;
+      img.style.height = `${mix(from.height, r.height)}px`;
+      img.style.borderRadius = `${mix(16, 20)}px`;
+      img.style.boxShadow = `0 ${mix(24, 0)}px ${mix(60, 0)}px ${mix(-24, 0)}px rgba(23, 23, 23, ${mix(0.4, 0)})`;
+    };
+    // Once there it stays pinned to the photo while it fades.
+    const pin = () => { place(1); if (!stopped) raf = requestAnimationFrame(pin); };
+    const fadeOut = () => {
+      setLanded(true);
+      pin();
+      animate(img, { opacity: 0 }, { duration: 0.32, ease: EASE }).then(() => { stopped = true; setFlight(null); });
+    };
+    // Hand over only once the photo underneath has loaded, so it never blinks.
+    const touchDown = () => {
+      pin();
+      const under = centerRef.current?.querySelector('img');
+      if (!under || (under.complete && under.naturalWidth > 0)) { fadeOut(); return; }
+      let done = false;
+      const go = () => { if (!done) { done = true; fadeOut(); } };
+      under.addEventListener('load', go, { once: true });
+      under.addEventListener('error', go, { once: true });
+      setTimeout(go, 1200);
+    };
+    place(0);
+    const fly = animate(0, 1, { duration: 0.66, ease: EASE, onUpdate: place, onComplete: touchDown });
+    return () => { stopped = true; fly.stop(); cancelAnimationFrame(raf); };
+  }, [flight, ready]);
 
   // Until the stage has been measured, place the slides without animating.
   const [settled, setSettled] = useState(false);
@@ -113,7 +150,13 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
   }, [w, settled]);
 
   // One photo in the middle; the next ones sit beside it, small and soft, cut by the edge.
-  const S = 0.76;
+  // How wide the middle photo is comes from the stylesheet (--s), so each screen size sets it.
+  const [S, setS] = useState(0.76);
+  useLayoutEffect(() => {
+    if (!stage) return;
+    const v = parseFloat(getComputedStyle(stage).getPropertyValue('--s'));
+    if (v > 0) setS(v / 100);
+  }, [stage, w]);
   const SIDE = 0.9;
   const step = S * w * (1 + SIDE) / 2 + 10;
   const dragX = drag ?? 0;
@@ -158,7 +201,6 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
         <div
           className={`ph-stage ${drag !== null ? 'is-dragging' : ''}`}
           ref={setStage}
-          style={{ ['--s' as string]: `${S * 100}%` }}
           tabIndex={0}
           onKeyDown={onKey}
           onPointerDown={down}
@@ -210,15 +252,13 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
         {viewer !== null && <Viewer lot={lot} slides={slides} start={viewer} onClose={(i) => { setViewer(null); if (i !== null) onIndex(i); }} api={api} />}
       </AnimatePresence>
 
-      {flight && target && createPortal(
-        <motion.img
+      {flight && createPortal(
+        <img
+          ref={flyRef}
           className="flight"
           src={flight.src}
           alt=""
-          initial={{ left: flight.rect.left, top: flight.rect.top, width: flight.rect.width, height: flight.rect.height, borderRadius: 16, opacity: 1 }}
-          animate={landed ? { opacity: 0 } : { left: target.left, top: target.top, width: target.width, height: target.height, borderRadius: 20 }}
-          transition={landed ? { duration: 0.3, ease: EASE } : { duration: 0.62, ease: EASE }}
-          onAnimationComplete={() => (landed ? setFlight(null) : setLanded(true))}
+          style={{ left: flight.rect.left, top: flight.rect.top, width: flight.rect.width, height: flight.rect.height, borderRadius: 16 }}
         />,
         document.body,
       )}
@@ -231,7 +271,7 @@ function PhotoSlide({ photo, center, api, visible }: { photo: Photo; center: boo
   const size = useSize(box);
   return (
     <div className="ph-photo" ref={setBox}>
-      <img src={photoUrl(photo, 'm')} srcSet={`${photoUrl(photo, 'm')} 640w, ${photoUrl(photo)} ${photo.w}w`} sizes="(max-width: 760px) 80vw, 320px" alt={photo.label} draggable={false} />
+      <img src={photoUrl(photo, 'm')} srcSet={`${photoUrl(photo, 'm')} 640w, ${photoUrl(photo)} ${photo.w}w`} sizes="(max-width: 760px) 80vw, 22vw" alt={photo.label} draggable={false} />
       {center && <PhotoPins photo={photo} box={size} fit="cover" api={api} hidden={!visible} />}
     </div>
   );

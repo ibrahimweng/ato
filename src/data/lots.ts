@@ -23,7 +23,7 @@ const WRX: Lot = {
   trim: 'Sedan · 2.0L turbo flat-4 · 5-speed manual', body: 'Sedan', engine: '2.0L turbo flat-4 (EJ205) · 227 hp',
   gearbox: '5-speed manual', drive: 'All-wheel drive', color: 'Platinum Silver', odometer: 68210, vin: 'JF1GD29682G•••••',
   city: 'Columbus', state: 'OH', damage: 'Rollover', damage2: 'Roof', title: 'Salvage', runs: 'Starts', keys: true, airbags: 'Intact',
-  retail: 9500, startBid: 1450, endsIn: 690, listed: 30, watching: 22, seedBids: 5,
+  retail: 9500, startBid: 1450, endsIn: 690, listed: 30, watching: 22, seedBids: 10,
   photos: [
     ph('wrx', 1, 1024, 768, 'Front left, whole car', 'outside', { r_roof: [46, 28], r_glass: [40, 40], r_hood: [27, 46], r_front: [33, 65] }),
     ph('wrx', 2, 1024, 768, 'Rear left corner', 'damage', { r_quarter: [43, 55], r_glass: [33, 38] }),
@@ -106,7 +106,7 @@ const CAMARO: Lot = {
   trim: 'Convertible · 5.0L V8 · 4-speed automatic', body: 'Convertible', engine: '5.0L V8 (305) · 170 hp',
   gearbox: '4-speed automatic', drive: 'Rear-wheel drive', color: 'Bright Red', odometer: 96400, vin: '1G1FP33E2ML•••••',
   city: 'Atlanta', state: 'GA', damage: 'Paint', damage2: 'Front end', title: 'Clean', runs: 'Runs and drives', keys: true, airbags: 'None fitted',
-  retail: 11500, startBid: 2100, endsIn: 5400, listed: 14, watching: 26, seedBids: 7,
+  retail: 11500, startBid: 2100, endsIn: 5400, listed: 14, watching: 26, seedBids: 14,
   photos: [
     ph('camaro', 1, 1023, 687, 'Front left, whole car', 'outside', { c_fascia: [62, 72], c_lamp: [50, 58], c_side: [26, 56] }),
     ph('camaro', 2, 1023, 687, 'Front, hood paint', 'damage', { c_hood: [45, 40], c_fascia: [55, 74] }),
@@ -178,7 +178,7 @@ const GT500: Lot = {
   trim: 'Coupe · 5.4L supercharged V8 · 6-speed manual', body: 'Coupe', engine: '5.4L supercharged V8 · 500 hp',
   gearbox: '6-speed manual', drive: 'Rear-wheel drive', color: 'Performance White', odometer: 23600, vin: '1ZVHT88S285•••••',
   city: 'Phoenix', state: 'AZ', damage: 'Front end', title: 'Salvage', runs: 'Starts', keys: true, airbags: 'Intact',
-  retail: 38000, startBid: 9800, endsIn: 9800, listed: 22, watching: 48, seedBids: 9,
+  retail: 38000, startBid: 9800, endsIn: 9800, listed: 22, watching: 48, seedBids: 18,
   photos: [
     ph('gt500', 1, 1024, 768, 'Front, on the carrier', 'damage', { g_cover: [30, 56], g_support: [40, 50], g_lamps: [24, 47], g_hood: [42, 38], g_fender: [60, 50], g_cooler: [50, 58] }),
     ph('gt500', 2, 1024, 768, 'Right side, on the carrier', 'outside', { k_side: [64, 62] }),
@@ -220,7 +220,7 @@ const TRUCK: Lot = {
   trim: 'Extended cab · 5.7L V8 · 4-speed automatic', body: 'Pickup', engine: '5.7L V8 (Vortec 350) · 255 hp',
   gearbox: '4-speed automatic', drive: 'Four-wheel drive', color: 'Emerald Green', odometer: 189400, vin: '2GCEK19R6V1•••••',
   city: 'Denver', state: 'CO', damage: 'Front end', title: 'Clean', runs: 'Runs and drives', keys: true, airbags: 'Intact',
-  retail: 9800, startBid: 1600, endsIn: 31000, listed: 11, watching: 21, seedBids: 5,
+  retail: 9800, startBid: 1600, endsIn: 31000, listed: 11, watching: 21, seedBids: 10,
   photos: [
     ph('truck', 1, 1023, 685, 'Right side, whole truck', 'outside', { k_cab: [40, 42] }),
     ph('truck', 2, 1023, 685, 'Front left', 'damage', { t_lamp: [10, 48] }),
@@ -257,7 +257,7 @@ const TESLA: Lot = {
   trim: 'Long Range · dual motor · AWD', body: 'Sedan', engine: 'Dual electric motors · 346 hp · 75 kWh',
   gearbox: 'Single-speed', drive: 'All-wheel drive', color: 'Deep Blue metallic', odometer: 41200, vin: '5YJ3E1EB5KF•••••',
   city: 'Los Angeles', state: 'CA', damage: 'Side', title: 'Salvage', runs: 'Runs and drives', keys: true, airbags: 'Deployed',
-  retail: 24500, startBid: 5400, endsIn: 2900, listed: 18, watching: 39, seedBids: 8,
+  retail: 24500, startBid: 5400, endsIn: 2900, listed: 18, watching: 39, seedBids: 16,
   photos: [
     ph('tesla', 1, 1024, 638, 'Driver side, at the scene', 'damage', { e_rear: [60, 59], e_front: [46, 57], e_sill: [53, 66], k_front: [20, 58] }),
   ],

@@ -43,7 +43,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--top) + 12px); scroll-padding-bottom: 150px; }
+/* The scrollbar's space is always kept, so the page never shifts sideways when it appears. */
+html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--top) + 12px); scroll-padding-bottom: 150px; }
 html.lock, html.bar-open { overflow: hidden; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 img { display: block; max-width: 100%; }
@@ -141,6 +142,8 @@ a { color: inherit; }
 /* ---------- top bar ---------- */
 .topbar { position: sticky; top: 0; z-index: 65; height: var(--top); background: rgba(255, 255, 255, 0.9); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); border-bottom: 1px solid transparent; transition: border-color 0.4s var(--ease); }
 .topbar.is-scrolled { border-bottom-color: var(--line); }
+/* On a laptop car page the top bar grows with the window too, inset 72px at 1440 as in Figma. */
+body:has(.lot-page.is-wide) .topbar-inner { max-width: none; padding: 0 5vw; }
 .topbar-inner { max-width: var(--page); height: 100%; margin: 0 auto; padding: 0 var(--gutter); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .logo-link { text-decoration: none; border-radius: 12px; }
 .logo { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 650; letter-spacing: -0.05em; }
@@ -236,7 +239,7 @@ a { color: inherit; }
 .size input:active::-webkit-slider-thumb { transform: scale(1.15); }
 
 .list-body { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 40px; align-items: start; padding-top: 16px; }
-.filters-side { position: sticky; top: calc(var(--top) + 84px); max-height: calc(100dvh - var(--top) - 100px); overflow-y: auto; scrollbar-width: none; padding-bottom: 24px; }
+.filters-side { position: sticky; top: calc(var(--top) + 84px); max-height: calc(100dvh - var(--top) - 100px); overflow-y: auto; scrollbar-width: none; padding: 4px 6px 24px; margin: -4px -6px 0; }
 .filters-side::-webkit-scrollbar { display: none; }
 .filters-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
 .filters-head strong { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
@@ -347,11 +350,21 @@ a { color: inherit; }
 .stage-head .title-block { text-align: center; padding-top: 2px; }
 .stage-head .title-block h1 { font-size: 34px; margin-top: 6px; }
 .stage-head .trim { margin-top: 4px; font-size: 15px; }
-.stage-grid { display: grid; grid-template-columns: clamp(240px, 21vw, 300px) minmax(0, 1fr) clamp(220px, 19vw, 272px); gap: 28px; align-items: start; margin-top: 14px; }
-.stage-left { padding-top: 34px; min-width: 0; }
-.stage-live { padding-top: 40px; min-width: 0; }
-.stage-centre { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.stage-car { width: 100%; }
+/* Laptop: one screen, edge to edge. Sized like the 1440 Figma frame (20px edges, photos 310,
+   bids 292, 27px between) and growing with the window, so a bigger screen is the frame zoomed. */
+.lot-page.is-wide { padding-left: 20px; padding-right: 20px; }
+.stage-wide { max-width: none; display: grid; grid-template-columns: 21.53vw minmax(0, 1fr) 20.28vw; column-gap: 1.88vw; height: calc(100dvh - var(--top)); min-height: 600px; margin: -8px 0 0; padding: 20px 0 22px; }
+.stage-left { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; min-width: 0; min-height: 0; }
+.stage-left .stage-photos { align-self: stretch; }
+.stage-centre { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.stage-centre .title-block { position: absolute; z-index: 3; top: 2px; left: 0; right: 0; text-align: center; pointer-events: none; }
+.stage-centre .title-block h1 { font-size: clamp(30px, 2.36vw, 44px); margin-top: 6px; }
+.stage-centre .trim { margin-top: 4px; font-size: clamp(14.5px, 1.04vw, 18px); }
+.stage-centre .stage-car { position: relative; flex: 1 1 auto; width: auto; min-height: 0; margin: 0 -1.88vw; }
+.stage-centre .car3d { height: 100%; aspect-ratio: auto; max-height: none; min-height: 0; }
+.stage-live { display: flex; flex-direction: column; gap: 56px; min-width: 0; min-height: 0; }
+.stage-live .stage-tools { justify-self: auto; justify-content: flex-end; }
+.stage:not(.stage-wide) .stage-car { width: 100%; }
 
 /* The 3D car, on the page itself. */
 .car3d { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100dvh - 400px); min-height: 280px; touch-action: pan-y; }
@@ -394,7 +407,7 @@ a { color: inherit; }
 .rail-thumb:hover { opacity: 1; }
 .rail-thumb.on { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
 .rail-thumb:active { transform: scale(0.96); }
-.flight { position: fixed; z-index: 90; object-fit: cover; pointer-events: none; filter: var(--photo); box-shadow: 0 24px 60px -24px rgba(23, 23, 23, 0.4); }
+.flight { position: fixed; z-index: 90; object-fit: cover; pointer-events: none; filter: var(--photo); box-shadow: 0 24px 60px -24px rgba(23, 23, 23, 0.4); will-change: left, top, width, height, opacity; }
 
 /* The photos: one in the middle, the next ones peeking in and fading at the edges. */
 .photos { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -423,6 +436,11 @@ a { color: inherit; }
 .ph-rail .rail-thumb { flex: 0 0 auto; width: 54px; height: 40px; border-radius: 10px; }
 .rail-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgba(15, 15, 16, 0.22); }
 .photos .pin-card { top: -12px; left: 0; right: 0; }
+/* Laptop: the photo is near full width and fully clear; only the slivers of the photos
+   before and after it fade out at the edges. */
+.stage-left .ph-stage { --s: 88%; aspect-ratio: 1.12 / 1;
+  --mask: linear-gradient(90deg, transparent 0, rgba(0, 0, 0, 0.4) 3%, #000 6%, #000 94%, rgba(0, 0, 0, 0.4) 97%, transparent 100%); }
+.stage-left .ph-rail .rail-thumb { width: 3.9vw; height: 2.85vw; min-width: 54px; min-height: 40px; }
 
 /* full screen */
 .viewer { position: fixed; inset: 0; z-index: 85; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; background: #0f0f10; color: #fff; padding: 14px 20px 18px; }
@@ -487,10 +505,12 @@ a { color: inherit; }
 .trim { color: var(--ink-2); font-size: 15.5px; margin-top: 6px; }
 
 /* ---------- the pills and each part in full ---------- */
-.lot-body { max-width: 860px; margin: 30px auto 0; display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+.lot-body { min-height: calc(100dvh - var(--top)); max-width: 860px; margin: 30px auto 0; display: flex; flex-direction: column; gap: 32px; min-width: 0; }
 .overview { display: flex; flex-direction: column; gap: 22px; scroll-margin-top: calc(var(--top) + 12px); }
 .pills-bar { display: flex; justify-content: center; min-width: 0; }
-.filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 6px 10px; margin: -4px -6px -10px; }
+.parts-box { overflow: hidden; margin: 0 -8px; }
+.parts-inner { position: relative; padding: 0 8px 8px; }
 .filters::-webkit-scrollbar { display: none; }
 .filters > button { position: relative; flex: 0 0 auto; height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface-2); font-size: 13.5px; font-weight: 500; color: var(--ink-2); transition: color 0.3s var(--ease); }
 .filters > button:hover { color: var(--ink); }
@@ -582,7 +602,8 @@ button.job:hover .job-go { opacity: 1; transform: none; }
 
 .credits { font-size: 11.5px; color: var(--ink-3); line-height: 1.55; }
 .credits a { text-underline-offset: 2px; }
-.lot-body .footer { margin-top: 64px; }
+.lot-body .footer { margin-top: auto; }
+.lot-body > .overview { padding-bottom: 40px; }
 .credits-fold summary { cursor: pointer; width: fit-content; font-weight: 500; color: var(--ink-2); list-style: none; }
 .credits-fold summary::-webkit-details-marker { display: none; }
 .credits-fold summary::after { content: ' +'; color: var(--ink-3); }
@@ -593,6 +614,8 @@ button.job:hover .job-go { opacity: 1; transform: none; }
 .footer-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 4px; }
 
 /* ---------- the bid row under the car (laptops) ---------- */
+.bid-dock { position: relative; flex: 0 0 auto; z-index: 4; }
+.bid-dock .bid-row { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; }
 .bid-row { width: min(100%, 620px); margin-top: 4px; padding: 16px 18px; background: var(--surface); border: 1px solid transparent; transition: border-color 0.5s var(--ease), box-shadow 0.5s var(--ease); }
 .bid-row.is-open { border-color: var(--line); box-shadow: var(--shadow-3); }
 .bid-row-main { display: grid; grid-template-columns: auto auto minmax(220px, 1fr); gap: 28px; align-items: center; }
@@ -610,14 +633,18 @@ button.job:hover .job-go { opacity: 1; transform: none; }
 .bid-row .editor .chips { justify-content: flex-start; }
 
 /* ---------- live bids beside the car ---------- */
-.stage-live .ticker-list { max-height: 420px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
+.live-bids.is-scroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.live-bids.is-scroll .ticker-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
+.live-bids.is-scroll .ticker-list { height: 100%; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; padding: 0 2px 84px 0; outline: none; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 96px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 96px), transparent 100%); }
+.new-bids { position: absolute; z-index: 3; top: 10px; left: 50%; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px 0 11px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 550; font-variant-numeric: tabular-nums; box-shadow: 0 8px 22px -10px rgba(23, 23, 23, 0.5); }
+.new-bids:hover { background: #000; }
 .stage-live .ticker-head { padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 0; }
 .stage-live .ticker-all { margin-top: 2px; }
 .ticker-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .ticker-meta { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .ticker-meta .rolling { font-weight: 550; color: var(--ink-2); }
 .ticker-list { position: relative; }
-.ticker-list li { display: grid; grid-template-columns: 24px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.ticker-list li { display: grid; grid-template-columns: 24px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 0; overflow: hidden; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .ticker-list li + li { border-top: 1px solid var(--line); }
 .t-who { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-when { font-family: var(--mono); font-size: 11px; color: var(--ink-3); min-width: 26px; text-align: right; }
@@ -803,7 +830,7 @@ button.job:hover .job-go { opacity: 1; transform: none; }
   .lot-page:not(.is-wide) .stage-head .back { grid-area: back; }
   .lot-page:not(.is-wide) .stage-tools { grid-area: tools; }
   .lot-page:not(.is-wide) .stage-head .title-block { grid-area: title; }
-  .lot-page:not(.is-wide) .stage-grid { display: block; margin-top: 2px; }
+  .lot-page:not(.is-wide) .stage-car { margin-top: 2px; }
   .lot-page:not(.is-wide) .car3d { max-height: none; aspect-ratio: 16 / 10; }
   .lot-page:not(.is-wide) .stage-photos { margin-top: 8px; }
   .lot-page:not(.is-wide) .ph-stage { --s: 72%; aspect-ratio: 16 / 8.6; }
@@ -866,7 +893,7 @@ button.job:hover .job-go { opacity: 1; transform: none; }
   .lot-page:not(.is-wide) .lot-body { margin-top: 22px; gap: 24px; }
   .overview { gap: 16px; }
   .pills-bar { justify-content: flex-start; margin: 0 -12px; }
-  .overview .filters { padding: 0 12px; }
+  .overview .filters { padding: 4px 12px 10px; margin: -4px 0 -10px; }
   .card { padding: 18px 16px; border-radius: 22px; }
   .section-head h2, .section-total { font-size: 17px; }
   .under { grid-template-columns: 1fr; gap: 12px; }

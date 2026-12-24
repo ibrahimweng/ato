@@ -11,7 +11,9 @@ import { RotateCcw } from 'lucide-react';
 import { BMW, PINS_3D } from '../data/bmw';
 import { PinDot, type PinApi } from './Pins';
 
-const START = { az: 140, el: 1.45, dist: 5.9 };
+const START = { az: 140, el: 1.45, dist: 4.9 };
+// The car fills most of the width at this shape of view; narrower views step back to fit it.
+const FIT_ASPECT = 1.78;
 const IDS = BMW.findings.map((f) => f.id).filter((id) => PINS_3D[id]);
 
 type Props = {
@@ -69,8 +71,9 @@ export default function Splat({ live, pins, api, note, onReady }: Props) {
     controls.enablePan = false;
     controls.minDistance = 2.6;
     controls.maxDistance = 10;
-    controls.minPolarAngle = 0.5;
-    controls.maxPolarAngle = Math.PI * 0.485;
+    // Free turning: all the way round, and over the top. Never under the ground.
+    controls.minPolarAngle = 0.04;
+    controls.maxPolarAngle = Math.PI * 0.49;
     controls.autoRotateSpeed = 0.6;
     controls.enabled = liveRef.current;
     controls.autoRotate = liveRef.current;
@@ -109,7 +112,7 @@ export default function Splat({ live, pins, api, note, onReady }: Props) {
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      fitDist = START.dist * Math.max(1, 1.6 / camera.aspect);
+      fitDist = START.dist * Math.max(1, FIT_ASPECT / camera.aspect);
       controls.maxDistance = Math.max(10, fitDist + 2);
       if (!touched.current) {
         camera.position.sub(controls.target).setLength(fitDist).add(controls.target);
@@ -143,9 +146,13 @@ export default function Splat({ live, pins, api, note, onReady }: Props) {
         v.set(x, y, z).project(camera);
         const px = ((v.x + 1) / 2) * w;
         const py = ((1 - v.y) / 2) * h;
+        // A pin only shows while it sits on the car, inside the 3D area.
+        const inside = px > 14 && px < w - 14 && py > 14 && py < h - 14;
+        const show = facing && v.z < 1 && inside;
         pin.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
-        pin.style.opacity = facing && v.z < 1 ? '1' : '0';
-        pin.style.pointerEvents = facing ? 'auto' : 'none';
+        pin.style.opacity = show ? '1' : '0';
+        pin.style.pointerEvents = show ? 'auto' : 'none';
+        pin.style.visibility = show ? 'visible' : 'hidden';
         pin.dataset.h = w < 500 ? (px < w * 0.36 ? 'l' : px > w * 0.64 ? 'r' : 'c') : px > w * 0.56 ? 'r' : 'l';
         pin.dataset.v = w < 500 || py < h * 0.46 ? 'b' : 't';
       }

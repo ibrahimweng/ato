@@ -1,27 +1,30 @@
 // Live bids. Always moving: times count up, new bids slide in, the watcher count drifts.
-// Beside the car on a laptop, fading out at the bottom; one line in the buy bar on a phone.
+// Beside the car on a laptop, every bid in a column that scrolls on its own; one line in the
+// buy bar on a phone.
 
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Eye, X } from 'lucide-react';
+import { ArrowUp, Eye, X } from 'lucide-react';
 import { rival } from '../data/people';
 import { useLive, useNow, type Bid } from '../lib/auction';
 import { ago } from '../lib/hooks';
 import { usd } from '../lib/money';
-import { Avatar, Rolling, softSpring } from './Bits';
+import { sfx } from '../lib/sound';
+import { Avatar, EASE, Rolling, softSpring } from './Bits';
 
 const plain = (n: number) => String(n);
 const who = (b: Bid) => (b.by === 'you' ? (b.auto ? 'You · auto' : 'You') : rival(b.by).name);
 
-function Row({ b, top, now }: { b: Bid; top: boolean; now: number }) {
+function Row({ b, top, now, still = false }: { b: Bid; top: boolean; now: number; still?: boolean }) {
+  // A new bid first opens its own space, pushing the others down, then fades in: rows never overlap.
+  // Still: the list is scrolled, so a new bid lands out of sight and nothing moves.
   return (
     <motion.li
-      layout="position"
       className={`${b.by === 'you' ? 'mine' : ''} ${top ? 'top' : ''}`}
-      initial={{ opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, transition: { duration: 0.18 } }}
-      transition={softSpring}
+      initial={still ? false : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
+      animate={{ opacity: 1, height: 'auto', paddingTop: 8, paddingBottom: 8 }}
+      exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, transition: { duration: 0.42, ease: EASE } }}
+      transition={{ height: OPEN, paddingTop: OPEN, paddingBottom: OPEN, opacity: { duration: 0.34, ease: EASE, delay: 0.18 } }}
     >
       <Avatar by={b.by} size={24} />
       <span className="t-who">{who(b)}</span>
@@ -30,24 +33,99 @@ function Row({ b, top, now }: { b: Bid; top: boolean; now: number }) {
     </motion.li>
   );
 }
+const OPEN = { duration: 0.42, ease: EASE };
 
-export function LiveBids({ slug, onAll, rows = 3 }: { slug: string; onAll: () => void; rows?: number }) {
+export function LiveBids({ slug, onAll, rows = 3, scroll = false }: { slug: string; onAll: () => void; rows?: number; scroll?: boolean }) {
   const l = useLive(slug);
   const now = useNow();
   const list = [...l.bids].reverse();
   const bidders = new Set(l.bids.map((b) => b.by)).size;
+  const shown = scroll ? list : list.slice(0, rows);
+
+  // Scrolling the list: it never moves under you. A new bid while you're down the list keeps your
+  // place and shows a pill; tap it to glide back up to the newest.
+  const box = useRef<HTMLUListElement>(null);
+  const [fresh, setFresh] = useState(0);
+  const [atTop, setAtTop] = useState(true);
+  const count = list.length;
+  const seen = useRef(count);
+  const homing = useRef(false);
+  // Whatever grows above the place you're reading (a new bid, one still opening) moves the list
+  // down by exactly that much before the frame is drawn, so what you read stays put.
+  const keep = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    const el = box.current;
+    const added = count - seen.current;
+    seen.current = count;
+    if (!el || !scroll) return;
+    keep.current();
+    if (added > 0 && el.scrollTop > 4 && !homing.current) setFresh((n) => n + added);
+  }, [count, scroll]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !scroll) return;
+    const sizes = new WeakMap<Element, number>();
+    keep.current = () => {
+      const hold = el.scrollTop > 4 && !homing.current;
+      const origin = el.getBoundingClientRect().top - el.scrollTop;
+      let shift = 0;
+      for (const li of el.children) {
+        const h = (li as HTMLElement).offsetHeight;
+        const was = sizes.get(li) ?? 0;
+        sizes.set(li, h);
+        if (hold && h !== was && li.getBoundingClientRect().top - origin < el.scrollTop) shift += h - was;
+      }
+      if (shift) el.scrollTop += shift;
+    };
+    keep.current();
+    const onScroll = () => {
+      const top = el.scrollTop <= 4;
+      setAtTop(top);
+      if (top) { setFresh(0); homing.current = false; }
+    };
+    // Your own scrolling takes over from a glide to the top.
+    const takeOver = () => { homing.current = false; };
+    const ro = new ResizeObserver(() => keep.current());
+    const rows = () => { for (const li of el.children) ro.observe(li, { box: 'border-box' }); };
+    rows();
+    const mo = new MutationObserver(rows);
+    mo.observe(el, { childList: true });
+    el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('wheel', takeOver, { passive: true });
+    el.addEventListener('touchstart', takeOver, { passive: true });
+    return () => { keep.current = () => {}; ro.disconnect(); mo.disconnect(); el.removeEventListener('scroll', onScroll); el.removeEventListener('wheel', takeOver); el.removeEventListener('touchstart', takeOver); };
+  }, [scroll]);
+  const toTop = () => { sfx.tap(); homing.current = true; box.current?.scrollTo({ top: 0, behavior: 'smooth' }); setFresh(0); };
+
   return (
-    <section className="live-bids" aria-label="Live bids">
+    <section className={`live-bids ${scroll ? 'is-scroll' : ''}`} aria-label="Live bids">
       <div className="ticker-head">
         <span className="live"><i aria-hidden />{l.phase === 'live' ? 'Live' : 'Closed'}</span>
         <span className="ticker-meta">{bidders} bidders · <Eye size={12} aria-hidden /> <Rolling value={l.watching} format={plain} /> watching</span>
       </div>
-      <ul className="ticker-list" aria-live="polite">
-        <AnimatePresence initial={false} mode="popLayout">
-          {list.slice(0, rows).map((b, i) => <Row key={b.id} b={b} top={i === 0} now={now} />)}
+      <div className="ticker-wrap">
+        <ul className="ticker-list" aria-live="polite" ref={box} tabIndex={scroll ? 0 : undefined} aria-label={scroll ? `All ${count} bids` : undefined}>
+          <AnimatePresence initial={false}>
+            {shown.map((b, i) => <Row key={b.id} b={b} top={i === 0} now={now} still={scroll && !atTop} />)}
+          </AnimatePresence>
+        </ul>
+        <AnimatePresence>
+          {scroll && fresh > 0 && (
+            <motion.button
+              type="button"
+              className="new-bids"
+              onClick={toTop}
+              initial={{ opacity: 0, y: -8, x: '-50%' }}
+              animate={{ opacity: 1, y: 0, x: '-50%' }}
+              exit={{ opacity: 0, y: -6, x: '-50%', transition: { duration: 0.18 } }}
+              transition={softSpring}
+            >
+              <ArrowUp size={13} aria-hidden /> {fresh} new {fresh === 1 ? 'bid' : 'bids'}
+            </motion.button>
+          )}
         </AnimatePresence>
-      </ul>
-      {list.length > rows && <button type="button" className="link-btn ticker-all" onClick={onAll}>All {list.length} bids</button>}
+      </div>
+      {!scroll && list.length > rows && <button type="button" className="link-btn ticker-all" onClick={onAll}>All {list.length} bids</button>}
     </section>
   );
 }

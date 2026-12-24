@@ -12,3 +12,6 @@ export function land(slug: string): Flight | null {
   pending = null;
   return f && f.slug === slug ? f : null;
 }
+
+/** True while a card's photo is on its way to this car's page. */
+export const incoming = (slug: string) => pending?.slug === slug;

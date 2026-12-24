@@ -2,7 +2,7 @@
 // grows into the bid editor in place. On a phone: a slim bar stuck to the bottom that
 // does the same.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, Minus, Plus, ShieldCheck, X } from 'lucide-react';
 import { lotBySlug } from '../data/lots';
@@ -207,24 +207,28 @@ function Cta({ b, className }: { b: ReturnType<typeof useBidding>; className: st
   );
 }
 
-/* ---------- laptop: the row under the car ---------- */
+/* ---------- laptop: the row along the bottom of the car ---------- */
 
 export function BidRow({ lot }: { lot: Lot }) {
   const b = useBidding(lot);
   const now = useNow();
   const { l } = b;
+  // The row keeps its place at the bottom of the car. Opening the editor grows it upward,
+  // over the car, so nothing else on the page moves.
   const ref = useRef<HTMLElement>(null);
-  // Opening: once the row has grown, bring all of it into view, gently.
-  useEffect(() => {
-    if (!b.editor) return;
-    const t = setTimeout(() => {
-      const r = ref.current?.getBoundingClientRect();
-      if (r && r.bottom > window.innerHeight - 16) window.scrollBy({ top: r.bottom - window.innerHeight + 24, behavior: 'smooth' });
-    }, 420);
-    return () => clearTimeout(t);
+  const [closedH, setClosedH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || b.editor) return;
+    const measure = () => { if (!el.classList.contains('is-open')) setClosedH(el.offsetHeight); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [b.editor]);
 
   return (
+    <div className="bid-dock" style={{ height: closedH ?? undefined }}>
     <motion.section ref={ref} layout className={`bid-row is-${b.standing} ${b.editor ? 'is-open' : ''}`} transition={glide} style={{ borderRadius: 28 }} aria-label="Bid on this car">
       <motion.div layout="position" transition={glide} className="bid-row-main">
         <div className="bid-price">
@@ -251,6 +255,7 @@ export function BidRow({ lot }: { lot: Lot }) {
         {b.editor && <BidEditor key="editor" slug={lot.slug} initial={b.editor} onPlaced={b.done} />}
       </AnimatePresence>
     </motion.section>
+    </div>
   );
 }
 

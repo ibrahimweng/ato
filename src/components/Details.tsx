@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Check, Pause, Play } from 'lucide-react';
 import { LABOR_RATE, estimate, lotName, specs, type Finding, type Lot } from '../data/types';
 import { usd } from '../lib/money';
+import { useSize } from '../lib/hooks';
 import { sfx } from '../lib/sound';
 import { EASE, Fold, SeverityDot, spring } from './Bits';
 
@@ -249,19 +250,14 @@ export function Overview({ lot, onShow }: { lot: Lot; onShow: (f: Finding) => vo
     { id: 'car', label: 'Car & pickup' },
   ];
 
+  // A pill only changes what's under the pills. The page never scrolls by itself; the space
+  // eases open, closed or to the new size, and the new part rises gently into it.
   const pick = useCallback((p: Part) => {
     sfx.tap();
-    const next = p === part ? null : p;
-    setPart(next);
-    const el = box.current;
-    if (!el || !next) return;
-    const top = el.getBoundingClientRect().top;
-    const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 64;
-    // Opening: a gentle nudge so the start of the part comes into view. The rest is a scroll away.
-    if (top > window.innerHeight * 0.42) window.scrollBy({ top: Math.min(260, top - window.innerHeight * 0.42), behavior: 'smooth' });
-    // Deep in a long part already: glide back so the new part starts right under the pills.
-    else if (top < bar) window.scrollTo({ top: top + window.scrollY - bar - 12, behavior: 'smooth' });
-  }, [part]);
+    setPart((cur) => (cur === p ? null : p));
+  }, []);
+  const [inner, setInner] = useState<HTMLDivElement | null>(null);
+  const { h } = useSize(inner);
 
   return (
     <section className="overview" ref={box} aria-label="About this car">
@@ -276,14 +272,16 @@ export function Overview({ lot, onShow }: { lot: Lot; onShow: (f: Finding) => vo
         </div>
       </div>
 
-      <AnimatePresence mode="wait" initial={false}>
+      <motion.div className="parts-box" initial={false} animate={{ height: part ? h + 8 : 0 }} transition={{ duration: 0.6, ease: EASE }}>
+      <div className="parts-inner" ref={setInner}>
+      <AnimatePresence mode="popLayout" initial={false}>
         {part && (
           <motion.div
             key={part}
             className="section-stack"
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE } }}
-            exit={{ opacity: 0, y: 10, transition: { duration: 0.2, ease: EASE } }}
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE, delay: 0.06 } }}
+            exit={{ opacity: 0, transition: { duration: 0.22, ease: EASE } }}
           >
             {(part === 'full' || part === 'repair') && <><RepairEstimate lot={lot} onShow={onShow} /><PartsOut lot={lot} /></>}
             {(part === 'full' || part === 'engine') && <EngineElectronics lot={lot} />}
@@ -292,6 +290,8 @@ export function Overview({ lot, onShow }: { lot: Lot; onShow: (f: Finding) => vo
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
+      </motion.div>
     </section>
   );
 }

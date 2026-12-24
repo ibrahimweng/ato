@@ -1,7 +1,8 @@
-// One car. On a laptop, one screen: the car's name centred on top, the 3D car in the middle
-// with the price, the clock and Place a bid right under it, the real photos on the left and
-// the live bids on the right. Then the quiet pills for the details. On a phone and tablet:
-// one column, with the buy bar stuck to the bottom.
+// One car. On a laptop, one screen, edge to edge, sized like the Figma frame and growing with
+// the window: the real photos on the left, the car's name over the big 3D car in the middle with
+// the price, the clock and Place a bid along the bottom, and the live bids on the right.
+// Then the quiet pills for the details. On a phone and tablet: one column, with the buy bar
+// stuck to the bottom.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -17,6 +18,7 @@ import type { Finding, Lot } from '../data/types';
 import { toggleWatch, useWatch } from '../lib/auction';
 import { useWide } from '../lib/hooks';
 import { LotProvider } from '../lib/lot';
+import { incoming } from '../lib/flight';
 import { backToList, navigate } from '../lib/router';
 import { sfx } from '../lib/sound';
 
@@ -63,46 +65,67 @@ export function LotPage({ lot, onReplay }: { lot: Lot; onReplay: () => void }) {
   }, [lot, wide, photosEl, pin3d, pinPhoto]);
 
   const fade = (d: number) => ({ initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.6, ease: EASE, delay: d } });
+  // When the card's photo is flying in, the photos must already be where they end up: no slide.
+  const [flying] = useState(() => incoming(lot.slug));
+  const leftFade = flying
+    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.4, ease: EASE } }
+    : fade(0.1);
 
   const photos = (
     <div ref={setPhotosEl} className="stage-photos">
       <Photos lot={lot} index={photo} onIndex={setPhoto} api={pinsPhoto} visible={photosOn} />
     </div>
   );
+  const back = (
+    <button type="button" className="back" onClick={() => { sfx.tap(); backToList(); }}>
+      <ArrowLeft size={16} aria-hidden /> All cars
+    </button>
+  );
+  const tools = (
+    <div className="stage-tools">
+      <EnginePill lot={lot} />
+      <button type="button" className={`watch-pill ${watched ? 'on' : ''}`} onClick={() => { sfx.tap(); toggleWatch(lot.slug); }} aria-pressed={watched} aria-label={watched ? 'Watching this car' : 'Watch this car'}>
+        <Bookmark size={14} aria-hidden /> <span>{watched ? 'Watching' : 'Watch'}</span>
+      </button>
+    </div>
+  );
 
   return (
     <LotProvider value={lot}>
       <main className={`lot-page ${wide ? 'is-wide' : ''}`}>
-        <section className="stage" ref={stageRef}>
-          <motion.div className="stage-head" {...fade(0)}>
-            <button type="button" className="back" onClick={() => { sfx.tap(); backToList(); }}>
-              <ArrowLeft size={16} aria-hidden /> All cars
-            </button>
-            <TitleBlock lot={lot} />
-            <div className="stage-tools">
-              <EnginePill lot={lot} />
-              <button type="button" className={`watch-pill ${watched ? 'on' : ''}`} onClick={() => { sfx.tap(); toggleWatch(lot.slug); }} aria-pressed={watched} aria-label={watched ? 'Watching this car' : 'Watch this car'}>
-                <Bookmark size={14} aria-hidden /> <span>{watched ? 'Watching' : 'Watch'}</span>
-              </button>
-            </div>
-          </motion.div>
-
-          <div className="stage-grid">
-            {wide && <motion.div className="stage-left" {...fade(0.1)}>{photos}</motion.div>}
+        {wide ? (
+          // Laptop: one screen, edge to edge. Photos left, the car big in the middle with the
+          // bid row along the bottom, the live bids right, scrolling on their own.
+          <section className="stage stage-wide" ref={stageRef}>
+            <motion.div className="stage-left" {...leftFade}>
+              {back}
+              {photos}
+            </motion.div>
             <motion.div className="stage-centre" {...fade(0.04)}>
+              <TitleBlock lot={lot} />
               <div ref={setCarEl} className="stage-car">
                 <Car3D lot={lot} api={pins3d} visible={carOn} />
               </div>
-              {wide && <BidRow lot={lot} />}
+              <BidRow lot={lot} />
             </motion.div>
-            {wide && (
-              <motion.aside className="stage-live" {...fade(0.14)}>
-                <LiveBids slug={lot.slug} onAll={() => setHistory(true)} rows={10} />
-              </motion.aside>
-            )}
-          </div>
-          {!wide && <motion.div {...fade(0.1)}>{photos}</motion.div>}
-        </section>
+            <motion.aside className="stage-live" {...fade(0.14)}>
+              {tools}
+              <LiveBids slug={lot.slug} onAll={() => setHistory(true)} scroll />
+            </motion.aside>
+          </section>
+        ) : (
+          <section className="stage" ref={stageRef}>
+            <motion.div className="stage-head" {...fade(0)}>
+              {back}
+              <TitleBlock lot={lot} />
+              {tools}
+            </motion.div>
+            <motion.div className="stage-car" ref={setCarEl} {...fade(0.04)}>
+              <Car3D lot={lot} api={pins3d} visible={carOn} />
+            </motion.div>
+            <motion.div {...leftFade}>{photos}</motion.div>
+          </section>
+        )}
 
         <motion.div className="lot-body" {...fade(0.18)}>
           <Overview lot={lot} onShow={show} />

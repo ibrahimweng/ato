@@ -61,7 +61,7 @@ export const BMW: Lot = {
   endsIn: 270,
   listed: 20,
   watching: 31,
-  seedBids: 6,
+  seedBids: 26,
   photos: PHOTOS,
   findings: FINDINGS,
   extra: [

@@ -80,7 +80,7 @@ function seedLot(slug: string, now: number): LotLive {
   let at = now - (featured ? 70_000 : between(60_000, 20 * 60_000));
   const span = (l.listed * 3_600_000) / Math.max(1, l.seedBids);
   let last = '';
-  for (let i = 0; i < l.seedBids; i++) {
+  for (let i = 0; i < l.seedBids && amount > 0; i++) {
     const r = pick(RIVALS.filter((x) => x.id !== last));
     last = r.id;
     bids.unshift({ id: ++seq, by: r.id, amount, at: Math.round(at) });

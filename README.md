@@ -37,18 +37,19 @@ For link previews on X and some chat apps, change `/og.jpg` in `index.html` to t
 - Filters for make, damage, condition, title, current bid, year, miles, keys and 3D model. On a laptop they sit in a sidebar; on a phone they open as a sheet.
 - Grid or list view, and a slider for the photo size (one or two columns on a phone). The choice is remembered.
 - Each card shows its clock, a watch button and a live price. On a laptop, moving the pointer across a photo flips through that car's photos.
-- Tap a card and its photo glides into the car page. Back returns you to the same spot in the list.
+- Tap a card and its photo glides into the car page, landing exactly on the first photo. Back returns you to the same spot in the list.
 
 **The car page**
 
-- **The top of the page.** The car's name sits centred above the 3D car. The car turns on the page itself, with no box behind it (drag to turn, pinch to zoom). Under the car is one row: the price, the clock and **Place a bid**. These are the darkest things on the page. On a laptop the capturer's real photos sit on the left and the live bids on the right.
+- **The top of the page.** On a laptop it fills exactly one screen, edge to edge, laid out like the 1440 Figma frame (20px edges, photos on the left, live bids on the right) and growing in proportion on bigger screens. The car's name sits centred above a big 3D car that turns on the page itself, with no box behind it (drag to turn any way, pinch to zoom; its damage pins only show while they're on the car). Along the bottom of the screen is one row: the price, the clock and **Place a bid**. These are the darkest things on the page.
 - **3D for every car.** Only the BMW has its own scan for now. The other cars show the BMW's model, marked "Sample 3D model", until their own scans are made.
-- **The photos.** A carousel of the capturer's real photos, then the video. The photos beside the current one fade out at the sides. Swipe or drag to move, tap the middle photo for full screen, and use the thumbnails below.
+- **The photos.** A carousel of the capturer's real photos, then the video, big enough to see the damage. Only the slivers of the photos before and after fade out at the sides. Swipe or drag to move, tap the middle photo for full screen, and use the thumbnails below.
 - **Full screen** for any photo, with zoom, arrow keys and thumbnails.
 - **Damage pins** on the 3D car and the photos. Point at one (tap on a phone) to see the part, the fix, the parts cost, the labor and the total.
-- **The bid editor** opens in place, under the car: your amount on the left, then what you pay, what's held and the hold button on the right. On a phone the same thing is a bar at the bottom, and the latest bid opens the full bid history.
+- **The live bids** on a laptop: every bid on the car, in a column you scroll on its own while it keeps counting. A new bid opens its own space and then fades in. If you're scrolled down the list, it stays exactly where you are and a small "1 new bid" pill appears; tap it to glide back to the newest.
+- **The bid editor** grows up out of the bid row, over the car, so nothing on the page moves: your amount on the left, then what you pay, what's held and the hold button on the right. On a phone the same thing is a bar at the bottom, and the latest bid opens the full bid history.
 - You press and hold to confirm a bid, so a stray tap never places one. If someone bids first while you hold, nothing is placed and the editor says so.
-- **Pills under the bid row:** Full detail · Repair · Engine · Underside · Car & pickup. None is chosen at first, so the car and the bid button stay the focus. Tap one and its part rises gently into place under the pills; scroll down to read it. **Full detail** shows every part in full, one after another: every repair job (tap one to see it on the car) and part-out values, every fault code, the underside, then specs, history and pickup. Tap the same pill again to close it.
+- **Pills under the bid row:** Full detail · Repair · Engine · Underside · Car & pickup. None is chosen at first, so the car and the bid button stay the focus. Tap one and its part rises gently into place under the pills; scroll down to read it. Nothing on the page moves or jumps when you tap, switch or close a pill (the scrollbar's space is always kept, too). **Full detail** shows every part in full, one after another: every repair job (tap one to see it on the car) and part-out values, every fault code, the underside, then specs, history and pickup. Tap the same pill again to close it.
 - **The cold start** at the top of the BMW's page. A mechanic hears a lot in how an engine starts.
 
 **Around it**
