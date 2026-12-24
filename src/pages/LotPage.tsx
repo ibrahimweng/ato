@@ -9,7 +9,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Bookmark } from 'lucide-react';
 import { BidRow, BuyBar } from '../components/Bid';
 import { EASE } from '../components/Bits';
-import { Credits, Footer, Overview, TitleBlock } from '../components/Details';
+import { withAccount } from '../lib/account';
+import { Footer, Overview, TitleBlock } from '../components/Details';
 import { Car3D, Photos, slideForFinding } from '../components/Gallery';
 import { usePins } from '../components/Pins';
 import { BidHistory, LiveBids } from '../components/Ticker';
@@ -106,7 +107,7 @@ export function LotPage({ lot, onReplay }: { lot: Lot; onReplay: () => void }) {
   );
   const tools = (
     <div className="stage-tools">
-      <button type="button" className={`watch-pill ${watched ? 'on' : ''}`} onClick={() => { sfx.tap(); toggleWatch(lot.slug); }} aria-pressed={watched} aria-label={watched ? 'Watching this car' : 'Watch this car'}>
+      <button type="button" className={`watch-pill ${watched ? 'on' : ''}`} onClick={() => { sfx.tap(); withAccount('watch', lot.slug, () => toggleWatch(lot.slug)); }} aria-pressed={watched} aria-label={watched ? 'Watching this car' : 'Watch this car'}>
         <Bookmark size={14} aria-hidden /> <span>{watched ? 'Watching' : 'Watch'}</span>
       </button>
     </div>
@@ -128,7 +129,7 @@ export function LotPage({ lot, onReplay }: { lot: Lot; onReplay: () => void }) {
             </motion.div>
             <motion.div className="sw-bid" {...fade(0.1)}><BidRow lot={lot} /></motion.div>
             <motion.aside className="sw-live" {...fade(0.14)}>
-              <LiveBids slug={lot.slug} onAll={() => setHistory(true)} scroll watch={{ on: watched, toggle: () => { sfx.tap(); toggleWatch(lot.slug); } }} />
+              <LiveBids slug={lot.slug} onAll={() => setHistory(true)} scroll watch={{ on: watched, toggle: () => { sfx.tap(); withAccount('watch', lot.slug, () => toggleWatch(lot.slug)); } }} />
             </motion.aside>
           </section>
         ) : (
@@ -147,7 +148,7 @@ export function LotPage({ lot, onReplay }: { lot: Lot; onReplay: () => void }) {
 
         <motion.div className="lot-body" {...fade(0.18)}>
           <Overview lot={lot} onShow={show} />
-          <Footer onReplay={onReplay} onCapture={() => navigate('/capture')} credits={<Credits lot={lot} />} />
+          <Footer onReplay={onReplay} onCapture={() => navigate('/capture')} />
         </motion.div>
       </main>
       {!wide && <BuyBar lot={lot} onAll={() => setHistory(true)} />}

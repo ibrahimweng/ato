@@ -5,6 +5,10 @@ import { EASE } from './components/Bits';
 import { Capture } from './components/Capture';
 import { TopBar } from './components/Chrome';
 import { Result } from './components/Result';
+import { WinScreen } from './components/Win';
+import { OrderSheet, SellerSheet } from './components/Order';
+import { LegalModal } from './components/Legal';
+import { Intro, Signup } from './components/Welcome';
 import { lotBySlug } from './data/lots';
 import { lotName } from './data/types';
 import { closeResult, restart, useAuction } from './lib/auction';
@@ -15,7 +19,7 @@ import { LotPage } from './pages/LotPage';
 
 export default function App() {
   const route = useRoute();
-  const results = useAuction().results;
+  const { results, lots } = useAuction();
   const lot = route.name === 'lot' ? lotBySlug(route.slug) : undefined;
   const [run, setRun] = useState(0);
 
@@ -45,7 +49,10 @@ export default function App() {
       </motion.div>
       {route.name !== 'capture' && <Notices />}
       <AnimatePresence>
-        {result && route.name !== 'capture' && (
+        {result && route.name !== 'capture' && lots[result].phase === 'won' && (
+          <WinScreen key={result} slug={result} onClose={() => closeResult(result)} />
+        )}
+        {result && route.name !== 'capture' && lots[result].phase !== 'won' && (
           <Result
             key={result}
             slug={result}
@@ -55,6 +62,11 @@ export default function App() {
           />
         )}
       </AnimatePresence>
+      <OrderSheet />
+      <SellerSheet />
+      <LegalModal />
+      <Signup />
+      <Intro />
     </MotionConfig>
   );
 }

@@ -7,18 +7,28 @@ import { useSyncExternalStore } from 'react';
 import { LOTS, lotBySlug } from '../data/lots';
 import { lotName } from '../data/types';
 import { RIVALS, WALLET, rival } from '../data/people';
-import { holdFor, increment, nextBid, usd } from './money';
+import { holdFor, increment, nextBid, total, usd } from './money';
+import { solSig } from './chain';
 import { sfx } from './sound';
 
 export type Bid = { id: number; by: string; amount: number; at: number; auto?: boolean };
-export type NoticeKind = 'outbid' | 'auto' | 'extended';
+export type NoticeKind = 'outbid' | 'auto' | 'extended' | 'order';
 export type Notice = { id: number; slug: string; kind: NoticeKind; title: string; body: string; rebid?: number; at: number };
 /** 'sold' means it closed and you never bid on it. */
 export type Phase = 'live' | 'won' | 'lost' | 'sold';
 /** One line of wallet activity: a hold taken (negative) or given back (positive). */
 export type Entry = { id: number; label: string; sub: string; amount: number; at: number };
-/** Money moving between your bank and your wallet. It takes a few seconds in the demo. */
-export type Transfer = { id: number; kind: 'in' | 'out'; amount: number; at: number; doneAt: number; done: boolean };
+export type Coin = 'USDC' | 'USDT';
+/** A stablecoin deposit or withdrawal on Solana. It takes a few seconds to confirm in the demo. */
+export type Transfer = { id: number; kind: 'in' | 'out'; coin: Coin; amount: number; at: number; doneAt: number; done: boolean; sig: string; to?: string };
+/**
+ * After you win: the money goes into an on-chain escrow, the car is picked up and
+ * delivered, you confirm it, the escrow pays the seller, and you leave a review.
+ */
+export type Stage = 'unpaid' | 'escrow' | 'pickup' | 'transit' | 'delivered' | 'released' | 'reviewed';
+export const STAGES: Stage[] = ['unpaid', 'escrow', 'pickup', 'transit', 'delivered', 'released', 'reviewed'];
+export type Review = { stars: number; tags: string[]; text: string; at: number };
+export type Order = { slug: string; stage: Stage; total: number; stageAt: number; payTx?: string; releaseTx?: string; review?: Review };
 type Story = 'none' | 'first' | 'countered' | 'rebid' | 'challenged';
 
 export type LotLive = {
@@ -55,6 +65,8 @@ export type State = {
   results: string[];
   /** Cars you saved, newest first. */
   watch: string[];
+  /** Cars you won, by slug. */
+  orders: Record<string, Order>;
 };
 
 export const SOFT_CLOSE = 20_000;
@@ -122,6 +134,7 @@ function fresh(watch: string[]): State {
     notices: [],
     results: [],
     watch,
+    orders: {},
   };
 }
 
@@ -151,15 +164,80 @@ export const leaving = (s: State) => s.transfers.reduce((t, x) => t + (x.kind ==
 export const available = (s: State) => s.balance - heldTotal(s) - leaving(s);
 
 export const TRANSFER_MS = 4500;
-/** Add money from the bank, or send it back. Returns false when there isn't enough to withdraw. */
-export function moveMoney(kind: 'in' | 'out', amount: number) {
+/** Send stablecoins in (a deposit) or out to a Solana address. Returns false when there isn't enough to withdraw. */
+export function moveMoney(kind: 'in' | 'out', amount: number, coin: Coin = 'USDC', to?: string) {
   const n = Math.round(amount);
   if (n <= 0 || (kind === 'out' && n > available(state))) return false;
   const now = Date.now();
-  setRoot({ transfers: [...state.transfers, { id: ++seq, kind, amount: n, at: now, doneAt: now + TRANSFER_MS, done: false }] });
+  setRoot({ transfers: [...state.transfers, { id: ++seq, kind, coin, amount: n, at: now, doneAt: now + TRANSFER_MS, done: false, sig: solSig(), to }] });
   emit();
   sfx.tap();
   return true;
+}
+
+/* ---------- after you win ---------- */
+
+/** What is left to pay into escrow: the total, less the hold already taken. */
+export const leftToPay = (s: State, slug: string) => {
+  const o = s.orders[slug];
+  return o ? Math.max(0, o.total - s.lots[slug].you.held) : 0;
+};
+/** Can the wallet cover the rest right now? */
+export const canPay = (s: State, slug: string) => leftToPay(s, slug) <= available(s);
+
+/** Pay the rest from the wallet into escrow. The hold becomes part of the payment. */
+export function payEscrow(slug: string) {
+  const o = state.orders[slug];
+  if (!o || o.stage !== 'unpaid' || !canPay(state, slug)) return false;
+  const l = state.lots[slug];
+  const now = Date.now();
+  setLot(slug, { you: { ...l.you, held: 0 } });
+  setRoot({
+    balance: state.balance - o.total,
+    ledger: [...state.ledger, entry(slug, 'Paid into escrow', -o.total)],
+    orders: { ...state.orders, [slug]: { ...o, stage: 'escrow', stageAt: now, payTx: solSig() } },
+  });
+  emit();
+  sfx.bid();
+  return true;
+}
+
+/** How long each stage lasts in the demo before the next one starts on its own. */
+export const STAGE_MS: Partial<Record<Stage, number>> = { escrow: 4200, pickup: 4800, transit: 9000 };
+function setOrder(slug: string, patch: Partial<Order>) {
+  setRoot({ orders: { ...state.orders, [slug]: { ...state.orders[slug], ...patch } } });
+}
+/** Jump to the next stage now (the demo's "skip ahead"). */
+export function advanceOrder(slug: string) {
+  const o = state.orders[slug];
+  if (!o) return;
+  const next = { escrow: 'pickup', pickup: 'transit', transit: 'delivered' }[o.stage as 'escrow' | 'pickup' | 'transit'] as Stage | undefined;
+  if (!next) return;
+  setOrder(slug, { stage: next, stageAt: Date.now() });
+  const car = lotName(lotBySlug(slug)!);
+  const say = {
+    pickup: ['Picked up from the yard', `Ato Haul has the ${car}. It matches the scan.`],
+    transit: ['On the way to you', 'About 2 days by truck. Track it any time.'],
+    delivered: ['Your car is here', 'Check it over, then release the money to the seller.'],
+  }[next as 'pickup' | 'transit' | 'delivered'];
+  if (say) setRoot({ notices: [...state.notices, notice(slug, { kind: 'order', title: say[0], body: say[1] })] });
+  emit();
+  sfx.notify();
+}
+/** The car arrived and you're happy: escrow pays the seller. */
+export function confirmDelivery(slug: string) {
+  const o = state.orders[slug];
+  if (!o || o.stage !== 'delivered') return;
+  setOrder(slug, { stage: 'released', stageAt: Date.now(), releaseTx: solSig() });
+  emit();
+  sfx.win();
+}
+export function leaveReview(slug: string, review: Omit<Review, 'at'>) {
+  const o = state.orders[slug];
+  if (!o || o.stage !== 'released') return;
+  setOrder(slug, { stage: 'reviewed', stageAt: Date.now(), review: { ...review, at: Date.now() } });
+  emit();
+  sfx.tap();
 }
 
 /** A bid in the last 20 seconds resets the clock to 20 seconds, so nobody gets sniped. */
@@ -264,12 +342,18 @@ export function restart() {
   emit();
 }
 
+/** Tests and demos: close an auction now, as if its clock ran out. */
+export function endNow(slug: string) {
+  if (state.lots[slug]?.phase === 'live') { finish(slug, Date.now()); emit(); }
+}
+
 function finish(slug: string, now: number) {
   const l = state.lots[slug];
   const won = l.leader === 'you';
   const phase: Phase = won ? 'won' : l.you.bids > 0 ? 'lost' : 'sold';
   if (phase === 'lost' && l.you.held) setRoot({ ledger: [...state.ledger, entry(slug, 'Hold returned', l.you.held)] });
   setLot(slug, { phase, you: won ? l.you : { ...l.you, held: 0 }, endAt: Math.min(l.endAt, now) });
+  if (won) setRoot({ orders: { ...state.orders, [slug]: { slug, stage: 'unpaid', total: total(l.current), stageAt: now } } });
   setRoot({ notices: state.notices.filter((n) => n.slug !== slug) });
   if (phase !== 'sold') {
     setRoot({ results: [...state.results, slug] });
@@ -325,6 +409,11 @@ function tick() {
     });
     setRoot({ balance, transfers });
     sfx.notify();
+  }
+  // Orders move along on their own: escrow, pickup, on the way, delivered.
+  for (const o of Object.values(state.orders)) {
+    const ms = STAGE_MS[o.stage];
+    if (ms && now - o.stageAt >= ms) advanceOrder(o.slug);
   }
   // Old notices fade away on their own.
   const keep = state.notices.filter((n) => now - n.at < (n.kind === 'outbid' ? 9000 : 5500));

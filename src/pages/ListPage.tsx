@@ -14,6 +14,9 @@ import { NO_FILTERS, filterCount, setFilters, setPrefs, toggle, usePrefs, type F
 import { onLink } from '../lib/router';
 import { sfx } from '../lib/sound';
 import { EASE, Rolling, glide, softSpring, spring, timeLeft, urgency } from '../components/Bits';
+import { Sticker } from '../components/Stickers';
+import { openLegal } from '../lib/sheets';
+import { withAccount } from '../lib/account';
 
 const SIZES = [168, 236, 320, 440];
 const LIVE_MS = 15 * 60_000;
@@ -104,7 +107,7 @@ const CarCard = memo(function CarCard({ lot, view, watched }: { lot: Lot; view: 
           {open && ms < LIVE_MS && <i aria-hidden />}
           {open ? timeLeft(ms) : l.phase === 'won' ? 'Won' : 'Sold'}
         </span>
-        <button type="button" className={`car-watch ${watched ? 'on' : ''}`} onClick={(e) => { e.preventDefault(); sfx.tap(); toggleWatch(lot.slug); }} aria-pressed={watched} aria-label={watched ? 'Stop watching' : 'Watch this car'}>
+        <button type="button" className={`car-watch ${watched ? 'on' : ''}`} onClick={(e) => { e.preventDefault(); sfx.tap(); withAccount('watch', lot.slug, () => toggleWatch(lot.slug)); }} aria-pressed={watched} aria-label={watched ? 'Stop watching' : 'Watch this car'}>
           <Bookmark size={15} />
         </button>
         <span className="car-badges">
@@ -335,6 +338,9 @@ export function ListPage() {
           </div>
           {shown.length === 0 ? (
             <motion.div className="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={softSpring}>
+              <motion.span className="empty-sticker" initial={{ opacity: 0, scale: 0.6, rotate: -18 }} animate={{ opacity: 1, scale: 1, rotate: -6 }} transition={{ type: 'spring', stiffness: 240, damping: 16, delay: 0.1 }} aria-hidden>
+                <Sticker name={p.tab === 'watching' ? 'tenmm' : 'ascii'} size={p.tab === 'watching' ? 104 : 120} />
+              </motion.span>
               <strong>{p.tab === 'watching' ? 'Nothing saved yet' : 'No cars match'}</strong>
               <p>{p.tab === 'watching' ? 'Tap the bookmark on a car to keep an eye on it.' : 'Try fewer filters, or another tab.'}</p>
               {(nf > 0 || p.q) && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setPrefs({ q: '', f: NO_FILTERS })}>Clear filters</button>}
@@ -352,6 +358,13 @@ export function ListPage() {
           )}
         </section>
       </div>
+
+      <p className="list-legal">
+        Ato is a prototype. ·{' '}
+        <button type="button" className="tiny-link" onClick={() => { sfx.tap(); openLegal('terms'); }}>Terms</button> ·{' '}
+        <button type="button" className="tiny-link" onClick={() => { sfx.tap(); openLegal('privacy'); }}>Privacy</button> ·{' '}
+        <button type="button" className="tiny-link" onClick={() => { sfx.tap(); openLegal('credits'); }}>Credits</button>
+      </p>
 
       <AnimatePresence>
         {sheet && !wide && (

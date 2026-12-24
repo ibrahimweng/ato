@@ -102,6 +102,22 @@ Licensed CC0 (public domain). Trimmed to the start and idle, and made quieter. I
 
 Every listing detail (lot numbers, yards, history, damage notes, estimates, scanner codes, underside checks, prices, bidders, wallet history) is made up for the demo. The cars in the photos are real wrecks, but none of them is for sale.
 
+
+## Photos of people working on cars
+
+Used on the intro and sign-up pages. Resized and compressed into `public/brand/`.
+
+- `mech-01.webp`: photo by Alireza heidarpour on Unsplash, https://unsplash.com/photos/two-stylish-people-posing-in-a-dimly-lit-garage-1D4SZOeJbuY
+- `mech-02.webp`: photo by King Zubby on Pexels, https://www.pexels.com/photo/woman-mechanic-in-front-of-a-car-14682210/
+- `mech-03.webp`: photo by Henry Suwardi on Pexels, https://www.pexels.com/photo/portrait-of-female-mechanic-leaning-on-car-41003419/
+- `mech-04.webp`: photo by Alireza heidarpour on Unsplash, https://unsplash.com/photos/woman-with-curly-hair-crouching-by-car-tire-in-garage-RURiutAN840
+- `mech-05.webp`: photo by dionisio castigotivane on Pexels, https://www.pexels.com/photo/a-young-man-is-working-on-a-car-engine-28153670/
+- `mech-06.webp`: photo by Joseph Pillado on Unsplash, https://unsplash.com/photos/a-man-working-on-a-car-in-a-garage-n99UTGfbvFQ
+- `mech-07.webp`: photo by cottonbro studio on Pexels, https://www.pexels.com/photo/man-in-black-jacket-sitting-on-black-wooden-chair-4488665/
+- `mech-08.webp`: photo by MART PRODUCTION on Pexels, https://www.pexels.com/photo/a-man-sitting-in-the-car-8096443/
+- `mech-09.webp`: photo by Christian Buehner on Unsplash, https://unsplash.com/photos/hands-working-on-car-engine-Fd6osyVbtG4
+- `mech-10.webp`: photo by Anastasia Shuraeva on Pexels, https://www.pexels.com/photo/man-in-black-tank-top-and-pants-getting-tools-9607015/
+
 ## Fonts
 
 Geist and Geist Mono, SIL Open Font License, via Fontsource.

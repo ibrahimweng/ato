@@ -70,12 +70,12 @@ export function Countdown({ endAt, now, extendedAt, closed }: { endAt: number; n
 }
 
 /** One quiet line that says where you stand. */
-export function StandingLine({ standing, bids }: { standing: Standing; bids: number }) {
-  const text = { none: bids ? 'Not bidding' : 'You haven’t bid yet', winning: 'You’re winning', outbid: 'You’ve been outbid' }[standing];
+export function StandingLine({ standing, bids, won = false }: { standing: Standing; bids: number; won?: boolean }) {
+  const text = won ? 'You won' : { none: bids ? 'Not bidding' : 'You haven’t bid yet', winning: 'You’re winning', outbid: 'You’ve been outbid' }[standing];
   return (
     <div className="standing-slot" aria-live="polite">
       <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span key={standing} className={`standing standing-${standing}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
+        <motion.span key={won ? 'won' : standing} className={`standing standing-${standing}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={spring}>
           <i aria-hidden />{text}
         </motion.span>
       </AnimatePresence>

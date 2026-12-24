@@ -27,6 +27,7 @@ function Row({ b, top, now, still = false }: { b: Bid; top: boolean; now: number
       transition={{ height: OPEN, opacity: { duration: 0.34, ease: EASE, delay: 0.18 } }}
     >
       <div className="t-row">
+        {!still && <i className="t-flash" aria-hidden />}
         <Avatar by={b.by} size={24} />
         <span className="t-who">{who(b)}</span>
         <span className="t-when">{ago(b.at, now)}</span>

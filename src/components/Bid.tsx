@@ -13,6 +13,8 @@ import { navigate, useRoute } from '../lib/router';
 import { sfx } from '../lib/sound';
 import { Countdown, Rolling, StandingLine, glide, softSpring, spring } from './Bits';
 import { openWallet } from './Chrome';
+import { openOrder } from '../lib/sheets';
+import { withAccount } from '../lib/account';
 import { LatestBid } from './Ticker';
 
 /* ---------- "open the editor for this car": from alerts, anywhere ---------- */
@@ -29,46 +31,91 @@ const clearIntent = () => { intent = null; };
 
 /* ---------- hold to confirm ---------- */
 
-export function HoldButton({ label, onDone, disabled, ms = 650 }: { label: string; onDone: () => void; disabled?: boolean; ms?: number }) {
+// Streaks that shoot out of both ends when a bid goes in: quick, eased, then gone.
+const STREAKS = [
+  { side: 'r', y: '22%', len: 54, d: 0 }, { side: 'r', y: '50%', len: 78, d: 30, dark: true }, { side: 'r', y: '76%', len: 46, d: 60 },
+  { side: 'l', y: '30%', len: 50, d: 20 }, { side: 'l', y: '58%', len: 70, d: 50, dark: true }, { side: 'l', y: '82%', len: 40, d: 80 },
+];
+
+/**
+ * Press and hold to confirm. Solar fills the button from the left; when it is full,
+ * onDone runs right away. If it returns true, the button bursts (a pop, a sheen and
+ * streaks), and onAfter runs once the burst has played.
+ */
+export function HoldButton({ label, onDone, onAfter, disabled, ms = 650 }: { label: string; onDone: () => boolean; onAfter?: () => void; disabled?: boolean; ms?: number }) {
   const [p, setP] = useState(0);
+  const [burst, setBurst] = useState(0);
   const raf = useRef(0);
   const start = useRef(0);
   const lastTick = useRef(0);
   const done = useRef(false);
+  const after = useRef<number | undefined>(undefined);
 
-  const stop = () => { cancelAnimationFrame(raf.current); if (!done.current) setP(0); };
+  const stop = () => {
+    cancelAnimationFrame(raf.current);
+    if (done.current) return;
+    // Let go early: the fill drains back smoothly instead of vanishing.
+    const from = performance.now();
+    const p0 = pRef.current;
+    const drain = () => {
+      const k = Math.max(0, p0 * (1 - (performance.now() - from) / 220));
+      setP(k);
+      if (k > 0) raf.current = requestAnimationFrame(drain);
+    };
+    raf.current = requestAnimationFrame(drain);
+  };
+  const pRef = useRef(0);
+  pRef.current = p;
   const begin = () => {
-    if (disabled) return;
-    done.current = false;
-    start.current = performance.now();
-    lastTick.current = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - start.current) / ms);
+    if (disabled || done.current) return;
+    cancelAnimationFrame(raf.current);
+    start.current = performance.now() - pRef.current * ms;
+    lastTick.current = pRef.current;
+    // The clock, not the frame time: a slow frame jumps ahead instead of stalling.
+    const step = () => {
+      const k = Math.max(0, Math.min(1, (performance.now() - start.current) / ms));
       setP(k);
       if (k - lastTick.current > 0.24) { lastTick.current = k; sfx.holdTick(k); }
-      if (k >= 1) { done.current = true; onDone(); setTimeout(() => setP(0), 400); return; }
+      if (k >= 1) {
+        done.current = true;
+        if (onDone()) {
+          setBurst((n) => n + 1);
+          after.current = window.setTimeout(() => { onAfter?.(); done.current = false; setP(0); setBurst(0); }, 560);
+        } else { done.current = false; setTimeout(() => setP(0), 300); }
+        return;
+      }
       raf.current = requestAnimationFrame(step);
     };
     raf.current = requestAnimationFrame(step);
   };
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect(() => () => { cancelAnimationFrame(raf.current); clearTimeout(after.current); }, []);
 
   return (
-    <button
-      type="button"
-      className="btn btn-primary btn-lg btn-hold"
-      disabled={disabled}
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); begin(); }}
-      onPointerUp={stop}
-      onPointerCancel={stop}
-      onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); begin(); } }}
-      onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') stop(); }}
-      onContextMenu={(e) => e.preventDefault()}
-      aria-label={`${label}. Press and hold to confirm.`}
-    >
-      <span className="hold-fill" style={{ transform: `scaleX(${p})` }} aria-hidden />
-      <span className="btn-label">{p > 0 && p < 1 ? 'Keep holding…' : label}</span>
-    </button>
+    <div className={`hold-wrap ${burst ? 'is-burst' : ''}`}>
+      {burst > 0 && (
+        <span className="hold-burst" key={burst} aria-hidden>
+          <b />
+          {STREAKS.map((x, i) => <i key={i} className={`${x.side}${x.dark ? ' dark' : ''}`} style={{ ['--y' as string]: x.y, ['--len' as string]: `${x.len}px`, ['--d' as string]: `${x.d}ms` }} />)}
+        </span>
+      )}
+      <button
+        type="button"
+        className="btn btn-primary btn-lg btn-hold"
+        disabled={disabled}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); begin(); }}
+        onPointerUp={stop}
+        onPointerCancel={stop}
+        onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); begin(); } }}
+        onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') stop(); }}
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label={`${label}. Press and hold to confirm.`}
+        style={{ ['--p' as string]: burst ? 1 : p }}
+      >
+        {/* The same words on both layers, so the solar fill reads as one label changing colour. */}
+        <span className="btn-label">{burst ? <><Check size={18} /> Bid in</> : p > 0 ? 'Keep holding…' : label}</span>
+        <span className="hold-fill" aria-hidden><span className="btn-label">{burst ? <><Check size={18} /> Bid in</> : p > 0 ? 'Keep holding…' : label}</span></span>
+      </button>
+    </div>
   );
 }
 
@@ -156,10 +203,11 @@ function BidEditor({ slug, initial, onPlaced }: { slug: string; initial: Draft; 
               </motion.p>
             )}
           </AnimatePresence>
-          <HoldButton label={mode === 'max' ? `Hold to set max ${usd(amount)}` : `Hold to bid ${usd(amount)}`} onDone={() => {
+          <HoldButton label={mode === 'max' ? `Hold to set max ${usd(amount)}` : `Hold to bid ${usd(amount)}`} onAfter={onPlaced} onDone={() => {
             const r = placeBid(slug, amount, mode);
-            if (r === 'ok') onPlaced();
-            else { setProblem({ kind: r, at: Date.now() }); sfx.outbid(); }
+            if (r === 'ok') return true;
+            setProblem({ kind: r, at: Date.now() }); sfx.outbid();
+            return false;
           }} />
         </>}
     </motion.div>
@@ -174,7 +222,7 @@ function useBidding(lot: Lot) {
   const [placed, setPlaced] = useState(false);
   const live = l.phase === 'live';
   const want = useIntent();
-  const open = (amount = nextBid(l.current)) => { sfx.tap(); setEditor({ amount, mode: l.leader === 'you' ? 'max' : 'once' }); };
+  const open = (amount = nextBid(l.current)) => { sfx.tap(); withAccount('bid', lot.slug, () => setEditor({ amount, mode: l.leader === 'you' ? 'max' : 'once' })); };
   const close = () => { sfx.tap(); setEditor(null); };
   const done = () => { setEditor(null); setPlaced(true); setTimeout(() => setPlaced(false), 1600); };
 
@@ -192,10 +240,26 @@ function useBidding(lot: Lot) {
   const cta = placed ? 'done' : standing;
   const ctaLabel = placed ? <><Check size={18} /> Bid placed</> : standing === 'winning' ? 'Raise my max' : standing === 'outbid' ? `Bid ${usd(nextBid(l.current))}` : 'Place a bid';
   const closedLabel = l.phase === 'won' ? 'You won this car' : 'Auction closed';
-  return { l, standing, editor, open, close, done, placed, live, cta, ctaLabel, closedLabel };
+  // After a win the button follows the car home: pay, track, confirm, review.
+  const order = useAuction().orders[lot.slug];
+  const orderLabel = !order ? null : ({
+    unpaid: 'Pay into escrow', escrow: 'Track your car', pickup: 'Track your car', transit: 'Track your car',
+    delivered: 'Check it, pay the seller', released: 'Leave a review', reviewed: 'See the trip',
+  } as const)[order.stage];
+  return { l, standing, editor, open, close, done, placed, live, cta, ctaLabel, closedLabel, order, orderLabel, slug: lot.slug };
 }
 
 function Cta({ b, className }: { b: ReturnType<typeof useBidding>; className: string }) {
+  if (b.order && b.orderLabel) {
+    const pay = b.order.stage === 'unpaid' || b.order.stage === 'delivered';
+    return (
+      <motion.button type="button" className={`btn ${pay ? 'btn-solar' : 'btn-primary'} btn-lg ${className}`} onClick={() => { sfx.tap(); openOrder(b.slug); }} whileTap={{ scale: 0.98 }}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span key={b.orderLabel} className="btn-label" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={spring}>{b.orderLabel}</motion.span>
+        </AnimatePresence>
+      </motion.button>
+    );
+  }
   return (
     <motion.button type="button" className={`btn btn-primary btn-lg ${className} ${b.placed ? 'is-done' : ''}`} onClick={() => b.open()} whileTap={{ scale: 0.98 }} disabled={!b.live}>
       <AnimatePresence mode="popLayout" initial={false}>
@@ -232,7 +296,7 @@ export function BidRow({ lot }: { lot: Lot }) {
     <motion.section ref={ref} layout className={`bid-row is-${b.standing} ${b.editor ? 'is-open' : ''}`} transition={glide} style={{ borderRadius: 28 }} aria-label="Bid on this car">
       <motion.div layout="position" transition={glide} className="bid-row-main">
         <div className="bid-price">
-          <StandingLine standing={b.standing} bids={l.you.bids} />
+          <StandingLine standing={b.standing} bids={l.you.bids} won={l.phase === 'won'} />
           <Rolling value={l.current} className="amount-xl" />
           <span className="bar-sub">{l.phase === 'live' ? 'Current bid' : l.phase === 'won' ? 'Your winning bid' : 'Sold'} · {l.bids.length} bids{l.you.max && l.leader === 'you' ? ` · your max ${usd(l.you.max)}` : ''}</span>
         </div>
@@ -246,7 +310,7 @@ export function BidRow({ lot }: { lot: Lot }) {
           ) : (
             <>
               <Cta b={b} className="row-cta" />
-              <p className="row-trust"><ShieldCheck size={14} aria-hidden /> Verified capture. Ato holds 10% of your bid and gives it back the moment you’re outbid.</p>
+              <p className="row-trust"><ShieldCheck size={14} aria-hidden /> {b.order ? 'Your money waits in escrow on Solana until the car is with you.' : 'Verified capture. Ato holds 10% of your bid and gives it back the moment you’re outbid.'}</p>
             </>
           )}
         </div>
@@ -279,7 +343,7 @@ export function BuyBar({ lot, onAll }: { lot: Lot; onAll: () => void }) {
       <motion.div layout className={`buy-bar is-${b.standing} ${b.editor ? 'is-open' : ''}`} transition={glide} style={{ borderRadius: 24 }} role="region" aria-label="Bid on this car">
         <motion.div layout="position" transition={glide} className="bar-main">
           <div className="bar-price">
-            <StandingLine standing={b.standing} bids={l.you.bids} />
+            <StandingLine standing={b.standing} bids={l.you.bids} won={l.phase === 'won'} />
             <div className="bar-price-row">
               <Rolling value={l.current} className="amount-md" />
               <span className="bar-sub">{l.bids.length} bids</span>
@@ -319,7 +383,9 @@ export function Notices() {
                 <strong>{n.title}</strong>
                 <span>{n.body}</span>
               </div>
-              {rebid && l.phase === 'live' ? (
+              {n.kind === 'order' ? (
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => { dismiss(n.id); openOrder(n.slug); }}>Track</button>
+              ) : rebid && l.phase === 'live' ? (
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => { dismiss(n.id); if (here !== n.slug) navigate(`/lot/${n.slug}`); setTimeout(() => openBid(n.slug, rebid), here === n.slug ? 0 : 450); }}>Bid {usd(rebid)}</button>
               ) : here !== n.slug ? (
                 <button type="button" className="btn btn-quiet btn-sm" onClick={() => { dismiss(n.id); navigate(`/lot/${n.slug}`); }}>View {lot.make}</button>

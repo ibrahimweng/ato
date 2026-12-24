@@ -4,7 +4,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Check, Pause, Play } from 'lucide-react';
+import { ArrowRight, Check, Pause, Play, ShieldCheck, Star } from 'lucide-react';
+import { sellerFor } from '../data/people';
+import { openLegal, openSeller } from '../lib/sheets';
+import { newVisitor } from '../lib/account';
+import { Sticker } from './Stickers';
 import { LABOR_RATE, estimate, lotName, specs, type Finding, type Lot } from '../data/types';
 import { usd } from '../lib/money';
 import { useSize } from '../lib/hooks';
@@ -215,6 +219,17 @@ function PartsOut({ lot }: { lot: Lot }) {
   );
 }
 
+function SellerRow({ lot }: { lot: Lot }) {
+  const seller = sellerFor(lot.slug);
+  return (
+    <button type="button" className="seller-row" onClick={() => { sfx.tap(); openSeller(seller.id); }}>
+      <span className="seller-mark sm" aria-hidden><ShieldCheck size={15} /></span>
+      <span className="seller-row-main"><strong>Sold by {seller.name}</strong><small><Star size={11} className="star-on" aria-hidden /> {seller.rating} · {seller.sold} cars sold · since {seller.since}</small></span>
+      <span className="seller-row-go">Reviews <ArrowRight size={14} aria-hidden /></span>
+    </button>
+  );
+}
+
 function CarFull({ lot }: { lot: Lot }) {
   return (
     <>
@@ -229,10 +244,11 @@ function CarFull({ lot }: { lot: Lot }) {
       <section className="card section" aria-labelledby="pick-h">
         <div className="section-head"><h2 id="pick-h">Pickup and payment</h2><span className="section-meta">{lot.city}, {lot.state}</span></div>
         <ul className="steps">
-          <li>Pay within 2 business days by bank transfer or card.</li>
-          <li>Collect from the yard in {lot.city}, {lot.state}, Monday to Saturday, 8am to 5pm.{lot.runs === 'Runs and drives' ? '' : ' Bring a tow truck or trailer.'}</li>
-          <li>The {lot.title.toLowerCase()} title is mailed to you within 10 days.</li>
+          <li>Pay within 2 days from your wallet, in USDC or USDT on Solana. It goes into escrow, not to the seller.</li>
+          <li>Ato Haul picks it up from the yard in {lot.city} and brings it to you{lot.runs === 'Runs and drives' ? '' : ' on a flatbed'}. You can track it all the way.</li>
+          <li>Check it over when it arrives. Confirm it matches, and escrow pays the seller. The {lot.title.toLowerCase()} title follows within 10 days.</li>
         </ul>
+        <SellerRow lot={lot} />
       </section>
     </>
   );
@@ -297,29 +313,25 @@ export function Overview({ lot, onShow }: { lot: Lot; onShow: (f: Finding) => vo
   );
 }
 
-export function Credits({ lot }: { lot: Lot }) {
-  return (
-    <p className="credits">
-      {lot.credits.map((c, i) => (
-        <span key={c.url}>
-          {i > 0 && ' · '}{c.what}: “{c.title}” by {c.author}, <a href={c.url} target="_blank" rel="noreferrer">source</a>, <a href={c.licenseUrl} target="_blank" rel="noreferrer">{c.license}</a>
-        </span>
-      ))}
-      {lot.slug !== 'bmw-m5-2003' ? '. Plates and people blurred, colors softened.' : '. The photos are of a similar E39, standing in for the capturer’s; the engine sound is another BMW M engine.'}
-    </p>
-  );
-}
-
-export function Footer({ onReplay, onCapture, credits }: { onReplay: () => void; onCapture: () => void; credits?: React.ReactNode }) {
+/** The footer on every page: one line, two links, and a tiny link to the legal modal. */
+export function Footer({ onReplay, onCapture }: { onReplay: () => void; onCapture: () => void }) {
   return (
     <footer className="footer">
-      <p className="footer-line">Ato. For people who fix things.</p>
+      <div className="footer-top">
+        <p className="footer-line">Ato. For people who fix things.</p>
+        <Sticker name="wrench" size={116} rot={-6} className="footer-sticker" />
+      </div>
       <div className="footer-links">
         <button type="button" className="link-btn" onClick={onReplay}>Start the auctions again</button>
         <button type="button" className="link-btn" onClick={onCapture}>Capturing a car? Open Capture</button>
+        <button type="button" className="link-btn" onClick={() => { sfx.tap(); newVisitor(); window.scrollTo({ top: 0 }); }}>See the intro again</button>
       </div>
-      {credits && <details className="credits-fold"><summary>Photo and 3D credits</summary>{credits}</details>}
-      <p>Ato is a prototype. Listings, bidders, prices and estimates are made up. Photos are real, used under Creative Commons; see each car’s page and CREDITS.md.</p>
+      <p className="footer-legal">
+        A prototype: listings, bidders and prices are made up. ·{' '}
+        <button type="button" className="tiny-link" onClick={() => { sfx.tap(); openLegal('terms'); }}>Terms</button> ·{' '}
+        <button type="button" className="tiny-link" onClick={() => { sfx.tap(); openLegal('privacy'); }}>Privacy</button> ·{' '}
+        <button type="button" className="tiny-link" onClick={() => { sfx.tap(); openLegal('credits'); }}>Credits</button>
+      </p>
     </footer>
   );
 }
