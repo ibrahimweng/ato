@@ -14,9 +14,12 @@ export const rival = (id: string) => RIVALS.find((r) => r.id === id) ?? RIVALS[0
 
 export const WALLET = 4000;
 
-/** Past wallet activity, shown under the live entries. */
+/** Past wallet activity, shown under this visit's own. */
 export const WALLET_HISTORY = [
-  { id: 'h1', label: 'Hold returned', sub: 'Lot 47-9915 · outbid', amount: 520, ago: '2d' },
-  { id: 'h2', label: 'Added from bank', sub: 'Checking ••42', amount: 2000, ago: '5d' },
-  { id: 'h3', label: 'Won and paid', sub: 'Lot 46-1180 · 2006 Lexus IS 250', amount: -3180, ago: '3w' },
+  { id: 'h1', label: 'Added from bank', sub: 'Checking ••42', amount: 2000, ago: '5d' },
+  { id: 'h2', label: 'Won and paid', sub: 'Lot 46-1180 · 2006 Lexus IS 250', amount: -3180, ago: '3w' },
+  { id: 'h3', label: 'Added from bank', sub: 'Checking ••42', amount: 5180, ago: '4w' },
 ];
+
+/** The bank account money comes from and goes back to. */
+export const BANK = 'Checking ••42';

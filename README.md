@@ -41,18 +41,21 @@ For link previews on X and some chat apps, change `/og.jpg` in `index.html` to t
 
 **The car page**
 
-- **The gallery.** Centred at the top of the page. The 3D model comes first when there is one (drag to turn, pinch to zoom), then the capturer's real photos, then the video. The photos beside the current one sit soft and blurred at the sides and fade out before the edge of the page, so you can tell there's more. Thumbnails below are grouped into 3D, outside, damage, inside and underside.
+- **The top of the page.** The car's name sits centred above the 3D car. The car turns on the page itself, with no box behind it (drag to turn, pinch to zoom). Under the car is one row: the price, the clock and **Place a bid**. These are the darkest things on the page. On a laptop the capturer's real photos sit on the left and the live bids on the right.
+- **3D for every car.** Only the BMW has its own scan for now. The other cars show the BMW's model, marked "Sample 3D model", until their own scans are made.
+- **The photos.** A carousel of the capturer's real photos, then the video. The photos beside the current one fade out at the sides. Swipe or drag to move, tap the middle photo for full screen, and use the thumbnails below.
 - **Full screen** for any photo, with zoom, arrow keys and thumbnails.
-- **Damage pins** on the 3D car and the photos. Point at one (tap on a phone) to see the part, the fix, the parts cost, the labor and the total. The pins hide once you scroll down.
-- **The bid column.** On a laptop it sits beside the details and stays in view as you scroll: the live bids on top, always moving, then the car, price, clock and **Place a bid**, which opens the bid editor in place. When the editor makes the column taller than the window, the column settles so the bid button stays on screen. On a phone the same thing is a bar at the bottom, and the latest bid opens the full bid history.
+- **Damage pins** on the 3D car and the photos. Point at one (tap on a phone) to see the part, the fix, the parts cost, the labor and the total.
+- **The bid editor** opens in place, under the car: your amount on the left, then what you pay, what's held and the hold button on the right. On a phone the same thing is a bar at the bottom, and the latest bid opens the full bid history.
 - You press and hold to confirm a bid, so a stray tap never places one. If someone bids first while you hold, nothing is placed and the editor says so.
-- **Pills under the photos:** All · Repair · Engine · Underside · Car & pickup. **All** (the default) shows four short cards, each one answer and one picture: the repair cost with its parts and labor split and the biggest jobs; whether it runs, with the systems checked; how much of the underside is straight; and the miles, title and the three pickup steps. Tap a pill, or a card's **See all**, and only that part shows, in full, sliding down into place: every repair job (tap one to see it on the car) and part-out values; every fault code; every underside point; specs, history and pickup.
+- **Pills under the bid row:** Full detail · Repair · Engine · Underside · Car & pickup. None is chosen at first, so the car and the bid button stay the focus. Tap one and its part rises gently into place under the pills; scroll down to read it. **Full detail** shows every part in full, one after another: every repair job (tap one to see it on the car) and part-out values, every fault code, the underside, then specs, history and pickup. Tap the same pill again to close it.
 - **The cold start** at the top of the BMW's page. A mechanic hears a lot in how an engine starts.
 
 **Around it**
 
-- **The wallet**, a quiet drop-down in the top bar: what's available, what's held for your bids, and recent activity.
+- **The wallet**, a drop-down in the top bar, never a page. Two tabs at the top: **Transactions** (money in and out) and **Processing** (money held for your bids, and money on its way). **Add money** and **Withdraw** work in the demo: type an amount, it sits in Processing for a few seconds, then lands in Transactions and the balance changes. You can't withdraw money that's held for a bid. If a bid is more than your wallet covers, the bid editor's **Add money** link opens the wallet.
 - **Watching**, in the top bar: the cars you saved.
+- Photo and 3D credits are folded into the footer.
 - **Capture**, from the link in the footer: the flow for the person who photographs the car. A guided walk-around, confirming the damage Ato spotted, recording the engine and reading codes, four underside photos, then Ato builds the 3D model.
 
 ## How the demo auction works
@@ -76,17 +79,18 @@ Nothing is real: no accounts, payments or server.
 | The BMW: damage, estimate, codes, underside, history, photo pins | `src/data/bmw.ts` |
 | The other 11 cars | `src/data/lots.ts` |
 | Fees, the 10% hold, bid steps | `src/lib/money.ts` |
-| The auctions: timings, rivals, the 20-second rule | `src/lib/auction.ts` |
+| The auctions: timings, rivals, the 20-second rule, wallet transfers | `src/lib/auction.ts` |
+| The top bar and the wallet drop-down | `src/components/Chrome.tsx` |
 | Sounds and vibration | `src/lib/sound.ts` |
 | Colours, type, corners and layout | `src/styles/global.css` |
 | The car list | `src/pages/ListPage.tsx` |
 | The car page | `src/pages/LotPage.tsx` |
-| The pills, short cards and full parts | `src/components/Details.tsx` |
-| The gallery and full-screen viewer | `src/components/Gallery.tsx` |
-| The bid panel, buy bar and bid editor | `src/components/Bid.tsx` |
+| The pills and the full parts | `src/components/Details.tsx` |
+| The 3D car, photo carousel and full-screen viewer | `src/components/Gallery.tsx` |
+| The bid row, buy bar and bid editor | `src/components/Bid.tsx` |
 | Photos, 3D model, engine sound | `public/lot/` (BMW) and `public/lots/` (the rest) |
 
-Photo pins are placed by percent on each photo in the car's data. Pins on the 3D model are in `src/data/gen/pins3d.json`. To add a video, set the car's `video` to `{ src, poster }`; it becomes the last slide in the gallery.
+Photo pins are placed by percent on each photo in the car's data. Pins on the 3D model are in `src/data/gen/pins3d.json`. To add a video, set the car's `video` to `{ src, poster }`; it becomes the last slide in the photo carousel.
 
 ## Credits
 

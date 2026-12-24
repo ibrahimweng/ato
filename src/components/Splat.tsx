@@ -1,6 +1,7 @@
-// The 3D view: a Gaussian splat Ato builds from the capture photos.
+// The 3D view: a Gaussian splat Ato builds from the capture photos. No box around it:
+// the car sits on the page itself, with only a soft shadow under it.
 // Loaded a moment after the page opens, because three.js and Spark are large.
-// It only draws while it is the slide in the middle of the gallery.
+// It only draws while it is on screen.
 
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -10,19 +11,20 @@ import { RotateCcw } from 'lucide-react';
 import { BMW, PINS_3D } from '../data/bmw';
 import { PinDot, type PinApi } from './Pins';
 
-const START = { az: 140, el: 1.5, dist: 6.8 };
+const START = { az: 140, el: 1.45, dist: 5.9 };
 const IDS = BMW.findings.map((f) => f.id).filter((id) => PINS_3D[id]);
 
 type Props = {
   live: boolean;
-  showPins: boolean;
+  /** Damage pins on the model. Off for cars still waiting for their own model. */
+  pins: boolean;
   api: PinApi;
-  /** Scroll-wheel moves that are not a pinch go back to the page and the ring. */
-  onWheelPass: (e: WheelEvent) => void;
+  /** Shown under the car in place of the usual hint. */
+  note?: string;
   onReady: () => void;
 };
 
-export default function Splat({ live, showPins, api, onWheelPass, onReady }: Props) {
+export default function Splat({ live, pins, api, note, onReady }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const pinEls = useRef<Record<string, HTMLDivElement | null>>({});
@@ -30,14 +32,12 @@ export default function Splat({ live, showPins, api, onWheelPass, onReady }: Pro
   const controlsRef = useRef<OrbitControls | null>(null);
   const touched = useRef(false);
   const reset = useRef<() => void>(() => {});
-  const passRef = useRef(onWheelPass);
-  passRef.current = onWheelPass;
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [moved, setMoved] = useState(false);
-  // Pin cards only open on the 3D car while it is the card in the middle.
-  const pinApi: PinApi = live && showPins ? api : { ...api, active: null, hover: null };
+  // Pin cards only open while the car is on screen.
+  const pinApi: PinApi = live && pins ? api : { ...api, active: null, hover: null };
 
   useEffect(() => {
     liveRef.current = live;
@@ -51,14 +51,14 @@ export default function Splat({ live, showPins, api, onWheelPass, onReady }: Pro
     if (!el || !cv) return;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false });
+      renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, alpha: true, premultipliedAlpha: true });
     } catch {
       setFailed(true);
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#f2f2f2');
     const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 100);
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
@@ -74,21 +74,22 @@ export default function Splat({ live, showPins, api, onWheelPass, onReady }: Pro
     controls.autoRotateSpeed = 0.6;
     controls.enabled = liveRef.current;
     controls.autoRotate = liveRef.current;
+    // On a narrow screen the camera steps back, so the whole car always fits across.
+    let fitDist = START.dist;
     const place = () => {
       const a = (START.az * Math.PI) / 180;
-      camera.position.set(Math.sin(a) * START.dist, START.el, Math.cos(a) * START.dist);
       controls.target.set(0, 0.6, 0);
+      camera.position.set(Math.sin(a) * START.dist, START.el, Math.cos(a) * START.dist).sub(controls.target).setLength(fitDist).add(controls.target);
       controls.update();
     };
     controls.addEventListener('start', () => { touched.current = true; controls.autoRotate = false; setMoved(true); });
     place();
     reset.current = () => { place(); touched.current = false; controls.autoRotate = liveRef.current; setMoved(false); };
 
-    // Only a pinch (ctrl + wheel) zooms. Any other wheel scrolls the page or moves the ring.
+    // Only a pinch (ctrl + wheel) zooms. Any other wheel scrolls the page.
     const wheel = (e: WheelEvent) => {
       if (e.ctrlKey && liveRef.current) return;
       e.stopPropagation();
-      passRef.current(e);
     };
     el.addEventListener('wheel', wheel, { capture: true, passive: false });
 
@@ -108,6 +109,12 @@ export default function Splat({ live, showPins, api, onWheelPass, onReady }: Pro
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      fitDist = START.dist * Math.max(1, 1.6 / camera.aspect);
+      controls.maxDistance = Math.max(10, fitDist + 2);
+      if (!touched.current) {
+        camera.position.sub(controls.target).setLength(fitDist).add(controls.target);
+        controls.update();
+      }
     };
     size();
     const ro = new ResizeObserver(size);
@@ -158,8 +165,8 @@ export default function Splat({ live, showPins, api, onWheelPass, onReady }: Pro
   return (
     <div className={`splat ${ready ? 'is-ready' : ''}`} ref={wrap} data-orbit={live && ready ? 'on' : undefined}>
       <canvas ref={canvas} />
-      {ready && (
-        <div className={`pins pins-3d ${showPins && live ? '' : 'is-hidden'}`}>
+      {ready && pins && (
+        <div className={`pins pins-3d ${live ? '' : 'is-hidden'}`}>
           {IDS.map((id) => (
             <PinDot key={id} id={id} api={pinApi} h="l" v="t" refFn={(n) => { pinEls.current[id] = n; }} />
           ))}
@@ -169,7 +176,7 @@ export default function Splat({ live, showPins, api, onWheelPass, onReady }: Pro
         {failed ? <span className="glass-note">This browser can’t show 3D</span>
           : !ready ? <span className="glass-note"><span className="mini-ring" style={{ ['--p' as string]: progress }} /> Building 3D · {Math.round(progress * 100)}%</span>
             : moved ? <button type="button" className="glass-note as-btn" onClick={() => reset.current()}><RotateCcw size={13} /> Reset view</button>
-              : <span className="glass-note">Drag to turn · pinch to zoom</span>}
+              : <span className="glass-note">{note ?? 'Drag to turn · pinch to zoom'}</span>}
       </div>
     </div>
   );

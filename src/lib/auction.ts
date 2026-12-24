@@ -17,6 +17,8 @@ export type Notice = { id: number; slug: string; kind: NoticeKind; title: string
 export type Phase = 'live' | 'won' | 'lost' | 'sold';
 /** One line of wallet activity: a hold taken (negative) or given back (positive). */
 export type Entry = { id: number; label: string; sub: string; amount: number; at: number };
+/** Money moving between your bank and your wallet. It takes a few seconds in the demo. */
+export type Transfer = { id: number; kind: 'in' | 'out'; amount: number; at: number; doneAt: number; done: boolean };
 type Story = 'none' | 'first' | 'countered' | 'rebid' | 'challenged';
 
 export type LotLive = {
@@ -44,6 +46,9 @@ export type LotLive = {
 export type State = {
   now: number;
   lots: Record<string, LotLive>;
+  /** What is in the wallet, before holds. */
+  balance: number;
+  transfers: Transfer[];
   ledger: Entry[];
   notices: Notice[];
   /** Cars whose result card should open, oldest first. */
@@ -111,6 +116,8 @@ function fresh(watch: string[]): State {
   return {
     now,
     lots: Object.fromEntries(LOTS.map((l) => [l.slug, seedLot(l.slug, now)])),
+    balance: WALLET,
+    transfers: [],
     ledger: [],
     notices: [],
     results: [],
@@ -139,7 +146,21 @@ function entry(slug: string, label: string, amount: number): Entry {
 
 /** Everything held across your bids. */
 export const heldTotal = (s: State) => Object.values(s.lots).reduce((t, l) => t + (l.phase === 'live' || l.phase === 'won' ? l.you.held : 0), 0);
-export const available = (s: State) => WALLET - heldTotal(s);
+/** Money on its way out to your bank. It can't be bid with any more. */
+export const leaving = (s: State) => s.transfers.reduce((t, x) => t + (x.kind === 'out' && !x.done ? x.amount : 0), 0);
+export const available = (s: State) => s.balance - heldTotal(s) - leaving(s);
+
+export const TRANSFER_MS = 4500;
+/** Add money from the bank, or send it back. Returns false when there isn't enough to withdraw. */
+export function moveMoney(kind: 'in' | 'out', amount: number) {
+  const n = Math.round(amount);
+  if (n <= 0 || (kind === 'out' && n > available(state))) return false;
+  const now = Date.now();
+  setRoot({ transfers: [...state.transfers, { id: ++seq, kind, amount: n, at: now, doneAt: now + TRANSFER_MS, done: false }] });
+  emit();
+  sfx.tap();
+  return true;
+}
 
 /** A bid in the last 20 seconds resets the clock to 20 seconds, so nobody gets sniped. */
 function softClose(slug: string, now: number) {
@@ -294,6 +315,17 @@ function tickLot(slug: string, now: number) {
 function tick() {
   const now = Date.now();
   for (const slug of Object.keys(state.lots)) tickLot(slug, now);
+  // Transfers land: the money is in (or out), and moves from Processing to Transactions.
+  if (state.transfers.some((x) => !x.done && now >= x.doneAt)) {
+    let balance = state.balance;
+    const transfers = state.transfers.map((x) => {
+      if (x.done || now < x.doneAt) return x;
+      balance += x.kind === 'in' ? x.amount : -x.amount;
+      return { ...x, done: true };
+    });
+    setRoot({ balance, transfers });
+    sfx.notify();
+  }
   // Old notices fade away on their own.
   const keep = state.notices.filter((n) => now - n.at < (n.kind === 'outbid' ? 9000 : 5500));
   setRoot({ now, notices: keep.length === state.notices.length ? state.notices : keep });

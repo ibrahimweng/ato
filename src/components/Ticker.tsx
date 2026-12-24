@@ -1,5 +1,5 @@
 // Live bids. Always moving: times count up, new bids slide in, the watcher count drifts.
-// In the bid panel on a laptop; folded into one line in the buy bar on a phone.
+// Beside the car on a laptop, fading out at the bottom; one line in the buy bar on a phone.
 
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -31,7 +31,7 @@ function Row({ b, top, now }: { b: Bid; top: boolean; now: number }) {
   );
 }
 
-export function LiveBids({ slug, onAll }: { slug: string; onAll: () => void }) {
+export function LiveBids({ slug, onAll, rows = 3 }: { slug: string; onAll: () => void; rows?: number }) {
   const l = useLive(slug);
   const now = useNow();
   const list = [...l.bids].reverse();
@@ -44,10 +44,10 @@ export function LiveBids({ slug, onAll }: { slug: string; onAll: () => void }) {
       </div>
       <ul className="ticker-list" aria-live="polite">
         <AnimatePresence initial={false} mode="popLayout">
-          {list.slice(0, 3).map((b, i) => <Row key={b.id} b={b} top={i === 0} now={now} />)}
+          {list.slice(0, rows).map((b, i) => <Row key={b.id} b={b} top={i === 0} now={now} />)}
         </AnimatePresence>
       </ul>
-      {list.length > 3 && <button type="button" className="link-btn ticker-all" onClick={onAll}>All {list.length} bids</button>}
+      {list.length > rows && <button type="button" className="link-btn ticker-all" onClick={onAll}>All {list.length} bids</button>}
     </section>
   );
 }

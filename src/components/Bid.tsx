@@ -1,17 +1,19 @@
-// Bidding. On a laptop: a calm panel that stays beside the photos, and grows into the
-// bid editor in place. On a phone: a slim bar stuck to the bottom that does the same.
+// Bidding. On a laptop: one row right under the car (price, clock, Place a bid) that
+// grows into the bid editor in place. On a phone: a slim bar stuck to the bottom that
+// does the same.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, Minus, Plus, ShieldCheck, X } from 'lucide-react';
 import { lotBySlug } from '../data/lots';
-import { lotName, type Lot } from '../data/types';
+import type { Lot } from '../data/types';
 import { available, dismiss, getAuction, placeBid, standingOf, useAuction, useLive, useNow, type Notice, type PlaceResult } from '../lib/auction';
 import { buyingPower, fees, holdFor, increment, nextBid, total, usd } from '../lib/money';
 import { navigate, useRoute } from '../lib/router';
 import { sfx } from '../lib/sound';
 import { Countdown, Rolling, StandingLine, glide, softSpring, spring } from './Bits';
-import { LatestBid, LiveBids } from './Ticker';
+import { openWallet } from './Chrome';
+import { LatestBid } from './Ticker';
 
 /* ---------- "open the editor for this car": from alerts, anywhere ---------- */
 
@@ -143,7 +145,7 @@ function BidEditor({ slug, initial, onPlaced }: { slug: string; initial: Draft; 
       </div>
 
       {over
-        ? <p className="hint bad">That’s more than your wallet covers ({usd(power)}). Add money to go higher.</p>
+        ? <p className="hint bad">That’s more than your wallet covers ({usd(power)}). <button type="button" className="link-btn" onClick={() => openWallet('in')}>Add money</button> to go higher.</p>
         : <>
           <AnimatePresence>
             {problem && (
@@ -205,49 +207,50 @@ function Cta({ b, className }: { b: ReturnType<typeof useBidding>; className: st
   );
 }
 
-/* ---------- laptop: the panel beside the photos ---------- */
+/* ---------- laptop: the row under the car ---------- */
 
-export function BidPanel({ lot, onAll }: { lot: Lot; onAll: () => void }) {
+export function BidRow({ lot }: { lot: Lot }) {
   const b = useBidding(lot);
   const now = useNow();
   const { l } = b;
+  const ref = useRef<HTMLElement>(null);
+  // Opening: once the row has grown, bring all of it into view, gently.
+  useEffect(() => {
+    if (!b.editor) return;
+    const t = setTimeout(() => {
+      const r = ref.current?.getBoundingClientRect();
+      if (r && r.bottom > window.innerHeight - 16) window.scrollBy({ top: r.bottom - window.innerHeight + 24, behavior: 'smooth' });
+    }, 420);
+    return () => clearTimeout(t);
+  }, [b.editor]);
+
   return (
-    <aside className="panel" aria-label="Bid on this car">
-      <motion.div layout transition={glide} className="panel-card panel-live" style={{ borderRadius: 24 }}>
-        <LiveBids slug={lot.slug} onAll={onAll} />
-      </motion.div>
-      <motion.div layout className={`panel-card is-${b.standing}`} transition={glide} style={{ borderRadius: 24 }}>
-        <motion.div layout="position" transition={glide}>
-          <span className="kicker">Lot {lot.number} · {lot.city}, {lot.state}</span>
-          <h1 className="panel-title">{lotName(lot)}</h1>
-          <p className="panel-trim">{lot.trim}</p>
-        </motion.div>
-        <motion.div layout="position" transition={glide} className="panel-price">
-          <div>
-            <StandingLine standing={b.standing} bids={l.you.bids} />
-            <Rolling value={l.current} className="amount-xl" />
-            <span className="bar-sub">{l.phase === 'live' ? 'Current bid' : l.phase === 'won' ? 'Your winning bid' : 'Sold'} · {l.bids.length} bids{l.you.max && l.leader === 'you' ? ` · your max ${usd(l.you.max)}` : ''}</span>
-          </div>
-          <Countdown endAt={l.endAt} now={now} extendedAt={l.extendedAt} closed={l.phase !== 'live'} />
-        </motion.div>
-        <AnimatePresence mode="popLayout" initial={false}>
+    <motion.section ref={ref} layout className={`bid-row is-${b.standing} ${b.editor ? 'is-open' : ''}`} transition={glide} style={{ borderRadius: 28 }} aria-label="Bid on this car">
+      <motion.div layout="position" transition={glide} className="bid-row-main">
+        <div className="bid-price">
+          <StandingLine standing={b.standing} bids={l.you.bids} />
+          <Rolling value={l.current} className="amount-xl" />
+          <span className="bar-sub">{l.phase === 'live' ? 'Current bid' : l.phase === 'won' ? 'Your winning bid' : 'Sold'} · {l.bids.length} bids{l.you.max && l.leader === 'you' ? ` · your max ${usd(l.you.max)}` : ''}</span>
+        </div>
+        <Countdown endAt={l.endAt} now={now} extendedAt={l.extendedAt} closed={l.phase !== 'live'} />
+        <div className="bid-act">
           {b.editor ? (
-            <motion.div key="ed" layout="position" transition={glide}>
-              <div className="panel-ed-head">
-                <span className="eyebrow">Next bid at least {usd(nextBid(l.current))}</span>
-                <button type="button" className="icon-btn ghost" onClick={b.close} aria-label="Close"><X size={16} /></button>
-              </div>
-              <BidEditor slug={lot.slug} initial={b.editor} onPlaced={b.done} />
-            </motion.div>
+            <div className="bid-ed-head">
+              <span className="eyebrow">Next bid at least {usd(nextBid(l.current))}</span>
+              <button type="button" className="icon-btn" onClick={b.close} aria-label="Close"><X size={16} /></button>
+            </div>
           ) : (
-            <motion.div key="cta" layout="position" transition={glide} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
-              <Cta b={b} className="panel-cta" />
-            </motion.div>
+            <>
+              <Cta b={b} className="row-cta" />
+              <p className="row-trust"><ShieldCheck size={14} aria-hidden /> Verified capture. Ato holds 10% of your bid and gives it back the moment you’re outbid.</p>
+            </>
           )}
-        </AnimatePresence>
-        <motion.p layout="position" transition={glide} className="panel-trust"><ShieldCheck size={14} aria-hidden /> Verified capture. Ato holds 10% of your bid and gives it back the moment you’re outbid.</motion.p>
+        </div>
       </motion.div>
-    </aside>
+      <AnimatePresence mode="popLayout" initial={false}>
+        {b.editor && <BidEditor key="editor" slug={lot.slug} initial={b.editor} onPlaced={b.done} />}
+      </AnimatePresence>
+    </motion.section>
   );
 }
 

@@ -125,14 +125,25 @@ export function PhotoPins({ photo, box, fit, api, hidden }: { photo: Photo; box:
   );
 }
 
-/** The card for the chosen pin, shown under a small photo. Tap it to close. */
+/** The card for the chosen (or pointed-at) pin, shown under a small photo. Tap it to close. */
 export function PinCard({ api, show }: { api: PinApi; show: boolean }) {
+  const id = api.active ?? api.hover;
   return (
     <div className="pin-card-anchor">
       <AnimatePresence>
-        {show && api.active && (
-          <motion.div key={api.active} className="pin-card" onClick={() => api.onPin(null)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6, transition: { duration: 0.18 } }} transition={softSpring}>
-            <PinPop id={api.active} />
+        {show && id && (
+          <motion.div
+            key={id}
+            className="pin-card"
+            onClick={() => api.onPin(null)}
+            onPointerEnter={(e) => { if (e.pointerType === 'mouse') api.onHover(id); }}
+            onPointerLeave={(e) => { if (e.pointerType === 'mouse') api.onHover(null); }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6, transition: { duration: 0.18 } }}
+            transition={softSpring}
+          >
+            <PinPop id={id} />
           </motion.div>
         )}
       </AnimatePresence>
