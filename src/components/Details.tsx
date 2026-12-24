@@ -122,6 +122,7 @@ function EngineElectronics({ lot }: { lot: Lot }) {
         <h2 id="engine-h">Engine and electronics</h2>
         <span className="section-meta">Read at capture</span>
       </div>
+      <div className="engine-listen"><EnginePill lot={lot} /></div>
       <div className="status-row">
         {lot.runs !== 'Won’t start' && <span className="status good"><Check size={14} /> {lot.runs === 'Runs and drives' ? 'Starts, idles and drives' : 'Starts and idles'}</span>}
         {lot.codesClean.length > 0 && <span className="status good"><Check size={14} /> No codes from the {list(lot.codesClean)}</span>}

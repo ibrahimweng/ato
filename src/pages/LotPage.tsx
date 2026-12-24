@@ -1,15 +1,15 @@
-// One car. On a laptop, one screen, edge to edge, sized like the Figma frame and growing with
-// the window: the real photos on the left, the car's name over the big 3D car in the middle with
-// the price, the clock and Place a bid along the bottom, and the live bids on the right.
-// Then the quiet pills for the details. On a phone and tablet: one column, with the buy bar
+// One car. On a laptop, one screen laid out exactly like the 1440 x 797 Figma frame (design C)
+// and zoomed with the window: the photo card on the left with the car's name under the photos,
+// the big 3D car in the middle with the price, the clock and Place a bid under it, the live
+// bids on the right, then the quiet pills. On a phone and tablet: one column, with the buy bar
 // stuck to the bottom.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Bookmark } from 'lucide-react';
 import { BidRow, BuyBar } from '../components/Bid';
 import { EASE } from '../components/Bits';
-import { Credits, EnginePill, Footer, Overview, TitleBlock } from '../components/Details';
+import { Credits, Footer, Overview, TitleBlock } from '../components/Details';
 import { Car3D, Photos, slideForFinding } from '../components/Gallery';
 import { usePins } from '../components/Pins';
 import { BidHistory, LiveBids } from '../components/Ticker';
@@ -34,8 +34,31 @@ function useOnScreen(el: HTMLElement | null, ratio = 0.35) {
   return on;
 }
 
+/** The Figma frame's unit: 1 at 1440 wide, growing with the window, and shrinking if the
+ *  window is too short to show the whole first screen (header to pills, 797 tall). */
+function useFrameUnit(on: boolean) {
+  const [u, setU] = useState(1);
+  useLayoutEffect(() => {
+    if (!on) return;
+    const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 64;
+    const fit = () => {
+      // The body, not the window: the space kept for a scrollbar is not the page's.
+      const w = document.body.clientWidth || document.documentElement.clientWidth;
+      setU(Math.max(0.72, Math.min(w / 1440, (window.innerHeight - top) / 733)));
+    };
+    fit();
+    // The width changes when a scrollbar comes or goes too, without a resize.
+    const ro = new ResizeObserver(fit);
+    ro.observe(document.body);
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
+  }, [on]);
+  return u;
+}
+
 export function LotPage({ lot, onReplay }: { lot: Lot; onReplay: () => void }) {
   const wide = useWide();
+  const u = useFrameUnit(wide);
   const watched = useWatch().includes(lot.slug);
   const [photo, setPhoto] = useState(0);
   const [history, setHistory] = useState(false);
@@ -83,7 +106,6 @@ export function LotPage({ lot, onReplay }: { lot: Lot; onReplay: () => void }) {
   );
   const tools = (
     <div className="stage-tools">
-      <EnginePill lot={lot} />
       <button type="button" className={`watch-pill ${watched ? 'on' : ''}`} onClick={() => { sfx.tap(); toggleWatch(lot.slug); }} aria-pressed={watched} aria-label={watched ? 'Watching this car' : 'Watch this car'}>
         <Bookmark size={14} aria-hidden /> <span>{watched ? 'Watching' : 'Watch'}</span>
       </button>
@@ -92,25 +114,21 @@ export function LotPage({ lot, onReplay }: { lot: Lot; onReplay: () => void }) {
 
   return (
     <LotProvider value={lot}>
-      <main className={`lot-page ${wide ? 'is-wide' : ''}`}>
+      <main className={`lot-page ${wide ? 'is-wide' : ''}`} style={wide ? { ['--u' as string]: `${u}px` } : undefined}>
         {wide ? (
-          // Laptop: one screen, edge to edge. Photos left, the car big in the middle with the
-          // bid row along the bottom, the live bids right, scrolling on their own.
+          // Laptop: design C. Every piece sits where the Figma frame puts it, in frame units.
           <section className="stage stage-wide" ref={stageRef}>
-            <motion.div className="stage-left" {...leftFade}>
-              {back}
+            <motion.div className="sw-back" {...fade(0)}>{back}</motion.div>
+            <motion.div className="sw-car" ref={setCarEl} {...fade(0.04)}>
+              <Car3D lot={lot} api={pins3d} visible={carOn} />
+            </motion.div>
+            <motion.div className="sw-card" {...leftFade}>
               {photos}
-            </motion.div>
-            <motion.div className="stage-centre" {...fade(0.04)}>
               <TitleBlock lot={lot} />
-              <div ref={setCarEl} className="stage-car">
-                <Car3D lot={lot} api={pins3d} visible={carOn} />
-              </div>
-              <BidRow lot={lot} />
             </motion.div>
-            <motion.aside className="stage-live" {...fade(0.14)}>
-              {tools}
-              <LiveBids slug={lot.slug} onAll={() => setHistory(true)} scroll />
+            <motion.div className="sw-bid" {...fade(0.1)}><BidRow lot={lot} /></motion.div>
+            <motion.aside className="sw-live" {...fade(0.14)}>
+              <LiveBids slug={lot.slug} onAll={() => setHistory(true)} scroll watch={{ on: watched, toggle: () => { sfx.tap(); toggleWatch(lot.slug); } }} />
             </motion.aside>
           </section>
         ) : (

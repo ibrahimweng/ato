@@ -4,7 +4,7 @@
 
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, animate, motion } from 'motion/react';
+import { AnimatePresence, animate, motion, useMotionValue } from 'motion/react';
 import { ChevronLeft, ChevronRight, Minus, Play, Plus, X } from 'lucide-react';
 import { photoUrl, type Finding, type Lot, type Photo, type PhotoGroup } from '../data/types';
 import { land } from '../lib/flight';
@@ -71,8 +71,10 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
   const slides = slidesFor(lot);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const { w } = useSize(stage);
-  const [drag, setDrag] = useState<number | null>(null);
-  const start = useRef<{ x: number; y: number; id: number; locked: boolean | null } | null>(null);
+  // Dragging moves the whole track with the finger, 1:1, without re-rendering anything.
+  const [dragging, setDragging] = useState(false);
+  const dragX = useMotionValue(0);
+  const start = useRef<{ x: number; y: number; id: number; locked: boolean | null; trail: { x: number; t: number }[] } | null>(null);
   const [viewer, setViewer] = useState<number | null>(null);
   const centerRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -80,11 +82,14 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
   const [landed, setLanded] = useState(false);
   const flyRef = useRef<HTMLImageElement>(null);
 
+  // A ring: after the last photo (and the video) comes the first again, and before the first,
+  // the last. So there is always one peeking in on each side, and dragging either way works.
+  const n = slides.length;
   const go = useCallback((i: number) => {
-    const n = Math.max(0, Math.min(slides.length - 1, i));
-    if (n !== index) { sfx.tap(); onIndex(n); }
+    const k = ((i % n) + n) % n;
+    if (k !== index) { sfx.tap(); onIndex(k); }
     api.onPin(null);
-  }, [slides.length, index, onIndex, api]);
+  }, [n, index, onIndex, api]);
 
   // The chosen thumbnail stays in view.
   useEffect(() => {
@@ -151,36 +156,46 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
 
   // One photo in the middle; the next ones sit beside it, small and soft, cut by the edge.
   // How wide the middle photo is comes from the stylesheet (--s), so each screen size sets it.
+  // So does the gap between photos, as a share of the stage's width.
   const [S, setS] = useState(0.76);
+  const [G, setG] = useState(0.028);
   useLayoutEffect(() => {
     if (!stage) return;
-    const v = parseFloat(getComputedStyle(stage).getPropertyValue('--s'));
+    const css = getComputedStyle(stage);
+    const v = parseFloat(css.getPropertyValue('--s'));
+    const g = parseFloat(css.getPropertyValue('--gap'));
     if (v > 0) setS(v / 100);
+    if (g > 0) setG(g / 100);
   }, [stage, w]);
-  const SIDE = 0.9;
-  const step = S * w * (1 + SIDE) / 2 + 10;
-  const dragX = drag ?? 0;
+  const SIDE = 0.88;
+  const step = S * w * (1 + SIDE) / 2 + G * w;
+  /** Where slide i sits from the middle one, the short way round the ring. */
+  const place = (i: number) => { let d = (((i - index) % n) + n) % n; if (d > n / 2) d -= n; return d; };
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowRight') { e.preventDefault(); go(index + 1); }
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(index - 1); }
   };
   const down = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('.pin-wrap, button, video')) return;
-    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, locked: null };
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.pin-wrap, button, video')) return;
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, locked: null, trail: [{ x: e.clientX, t: e.timeStamp }] };
   };
   const move = (e: React.PointerEvent) => {
     const s = start.current;
     if (!s || s.id !== e.pointerId) return;
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
-    if (s.locked === null && Math.abs(dx) + Math.abs(dy) > 8) {
-      s.locked = Math.abs(dx) > Math.abs(dy);
-      if (s.locked) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (s.locked === null && Math.abs(dx) + Math.abs(dy) > 5) {
+      // A mouse drag is always for the photos; a finger may be scrolling the page.
+      s.locked = e.pointerType === 'mouse' || Math.abs(dx) > Math.abs(dy);
+      if (s.locked) { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setDragging(true); }
     }
     if (s.locked) {
-      const edge = (index === 0 && dx > 0) || (index === slides.length - 1 && dx < 0);
-      setDrag(edge ? dx * 0.3 : dx);
+      s.trail.push({ x: e.clientX, t: e.timeStamp });
+      if (s.trail.length > 6) s.trail.shift();
+      // Past one photo it gets heavier, so it never runs away.
+      const lim = step;
+      dragX.set(Math.abs(dx) <= lim ? dx : Math.sign(dx) * (lim + (Math.abs(dx) - lim) * 0.25));
     }
   };
   const up = (e: React.PointerEvent) => {
@@ -188,9 +203,18 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
     start.current = null;
     if (!s || s.id !== e.pointerId) return;
     const dx = e.clientX - s.x;
-    setDrag(null);
-    if (s.locked && Math.abs(dx) > Math.min(60, w * 0.14)) go(index + (dx < 0 ? 1 : -1));
-    else if (s.locked === null && slides[index].kind === 'photo' && (e.target as HTMLElement).closest('.slide-center')) { sfx.tap(); setViewer(index); }
+    if (s.locked) {
+      setDragging(false);
+      // A quick flick counts as much as a long drag.
+      const first = s.trail[0];
+      const dt = Math.max(1, e.timeStamp - first.t);
+      const v = (e.clientX - first.x) / dt;
+      const moveTo = Math.abs(dx) > Math.min(56, step * 0.22) || (Math.abs(v) > 0.25 && Math.abs(dx) > 10) ? (dx < 0 ? 1 : -1) : 0;
+      // The slides glide to their new places while the track glides back from where the finger
+      // let go, on the same curve: one smooth move, no jump.
+      if (moveTo) go(index + moveTo);
+      animate(dragX, 0, glide);
+    } else if (slides[index].kind === 'photo' && (e.target as HTMLElement).closest('.slide-center')) { sfx.tap(); setViewer(index); }
   };
 
   const cur = slides[index];
@@ -199,18 +223,18 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
     <section className="photos" aria-roledescription="carousel" aria-label={`Photos of the ${lot.year} ${lot.make} ${lot.model}`}>
       <PinDetached.Provider value>
         <div
-          className={`ph-stage ${drag !== null ? 'is-dragging' : ''}`}
+          className={`ph-stage ${dragging ? 'is-dragging' : ''}`}
           ref={setStage}
           tabIndex={0}
           onKeyDown={onKey}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
-          onPointerCancel={() => { start.current = null; setDrag(null); }}
+          onPointerCancel={() => { start.current = null; setDragging(false); animate(dragX, 0, glide); }}
         >
-          <div className="ph-track" style={{ visibility: w ? 'visible' : 'hidden' }}>
+          <motion.div className="ph-track" style={{ x: dragX, visibility: w ? 'visible' : 'hidden' }}>
             {slides.map((s, i) => {
-              const d = i - index;
+              const d = place(i);
               if (Math.abs(d) > 2) return null;
               const center = d === 0;
               const k = Math.abs(d);
@@ -220,8 +244,8 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
                   ref={center ? centerRef : undefined}
                   className={`ph-slide ${center ? 'slide-center' : 'slide-side'}`}
                   initial={false}
-                  animate={{ x: d * step + dragX, scale: center ? 1 : SIDE, opacity: center ? (flight && !landed ? 0 : 1) : k === 1 ? 0.6 : 0 }}
-                  transition={drag !== null || !settled || (center && flight) ? { duration: 0 } : glide}
+                  animate={{ x: d * step, scale: center ? 1 : SIDE, opacity: center ? (flight && !landed ? 0 : 1) : k === 1 ? 0.62 : 0, filter: center ? 'blur(0px)' : 'blur(1.5px)' }}
+                  transition={!settled || (center && flight) ? { duration: 0 } : glide}
                   style={{ zIndex: 10 - k }}
                   onClick={!center ? () => go(i) : undefined}
                   aria-hidden={!center}
@@ -231,10 +255,10 @@ export function Photos({ lot, index, onIndex, api, visible }: Props) {
                 </motion.div>
               );
             })}
-          </div>
+          </motion.div>
           <span className="glass-note ph-count" aria-live="polite">{cur.kind === 'video' ? 'Video' : `${index + 1} / ${slides.length - (lot.video ? 1 : 0)}`}</span>
-          {index > 0 && <button type="button" className="ph-arrow prev" onClick={() => go(index - 1)} aria-label="Previous photo"><ChevronLeft size={16} /></button>}
-          {index < slides.length - 1 && <button type="button" className="ph-arrow next" onClick={() => go(index + 1)} aria-label="Next photo"><ChevronRight size={16} /></button>}
+          <button type="button" className="ph-arrow prev" onClick={() => go(index - 1)} aria-label="Previous photo"><ChevronLeft size={16} /></button>
+          <button type="button" className="ph-arrow next" onClick={() => go(index + 1)} aria-label="Next photo"><ChevronRight size={16} /></button>
         </div>
       </PinDetached.Provider>
       <PinCard api={api} show={visible && viewer === null} />

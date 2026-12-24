@@ -21,21 +21,23 @@ function Row({ b, top, now, still = false }: { b: Bid; top: boolean; now: number
   return (
     <motion.li
       className={`${b.by === 'you' ? 'mine' : ''} ${top ? 'top' : ''}`}
-      initial={still ? false : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
-      animate={{ opacity: 1, height: 'auto', paddingTop: 8, paddingBottom: 8 }}
-      exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, transition: { duration: 0.42, ease: EASE } }}
-      transition={{ height: OPEN, paddingTop: OPEN, paddingBottom: OPEN, opacity: { duration: 0.34, ease: EASE, delay: 0.18 } }}
+      initial={still ? false : { opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: 'auto' }}
+      exit={{ opacity: 0, height: 0, transition: { duration: 0.42, ease: EASE } }}
+      transition={{ height: OPEN, opacity: { duration: 0.34, ease: EASE, delay: 0.18 } }}
     >
-      <Avatar by={b.by} size={24} />
-      <span className="t-who">{who(b)}</span>
-      <span className="t-when">{ago(b.at, now)}</span>
-      <span className="t-amt">{usd(b.amount)}</span>
+      <div className="t-row">
+        <Avatar by={b.by} size={24} />
+        <span className="t-who">{who(b)}</span>
+        <span className="t-when">{ago(b.at, now)}</span>
+        <span className="t-amt">{usd(b.amount)}</span>
+      </div>
     </motion.li>
   );
 }
 const OPEN = { duration: 0.42, ease: EASE };
 
-export function LiveBids({ slug, onAll, rows = 3, scroll = false }: { slug: string; onAll: () => void; rows?: number; scroll?: boolean }) {
+export function LiveBids({ slug, onAll, rows = 3, scroll = false, watch }: { slug: string; onAll: () => void; rows?: number; scroll?: boolean; watch?: { on: boolean; toggle: () => void } }) {
   const l = useLive(slug);
   const now = useNow();
   const list = [...l.bids].reverse();
@@ -101,7 +103,17 @@ export function LiveBids({ slug, onAll, rows = 3, scroll = false }: { slug: stri
     <section className={`live-bids ${scroll ? 'is-scroll' : ''}`} aria-label="Live bids">
       <div className="ticker-head">
         <span className="live"><i aria-hidden />{l.phase === 'live' ? 'Live' : 'Closed'}</span>
-        <span className="ticker-meta">{bidders} bidders · <Eye size={12} aria-hidden /> <Rolling value={l.watching} format={plain} /> watching</span>
+        {watch ? (
+          // Tap "watching" to watch this car too: the eye fills and the count takes you in.
+          <span className="ticker-meta">
+            {bidders} bidders ·
+            <button type="button" className={`watch-toggle ${watch.on ? 'on' : ''}`} onClick={watch.toggle} aria-pressed={watch.on} title={watch.on ? 'You’re watching this car' : 'Watch this car'}>
+              <Eye size={12} aria-hidden /> <Rolling value={l.watching + (watch.on ? 1 : 0)} format={plain} /> watching
+            </button>
+          </span>
+        ) : (
+          <span className="ticker-meta">{bidders} bidders · <Eye size={12} aria-hidden /> <Rolling value={l.watching} format={plain} /> watching</span>
+        )}
       </div>
       <div className="ticker-wrap">
         <ul className="ticker-list" aria-live="polite" ref={box} tabIndex={scroll ? 0 : undefined} aria-label={scroll ? `All ${count} bids` : undefined}>
